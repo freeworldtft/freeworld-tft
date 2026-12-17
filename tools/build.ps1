@@ -61,13 +61,16 @@ Push-Location "$out\dex"; & $jar uf "$out\unsigned.apk" classes.dex; Pop-Locatio
 if ($LASTEXITCODE) { throw "zipalign 실패" }
 
 Write-Host "[5/5] 서명"
+# 서명 키와 비밀번호는 git에 올리지 않음 (둘 다 .gitignore)
+#  - tools\freeworld.keystore : 서명 키. 잃어버리면 기존 앱 위에 업데이트할 수 없으니 백업 필수
+#  - tools\keystore.local     : 서명 비밀번호 한 줄 (tools\change-key-password.ps1 로 바꿈)
+# 키가 없을 때 새 키를 만들지 않음: 다른 키로 서명한 APK는 기존 사용자 앱 위에 설치되지 않음
 $ks = Join-Path $root "tools\freeworld.keystore"
-if (-not (Test-Path $ks)) {
-    & $keytool -genkeypair -keystore $ks -alias freeworld -keyalg RSA -keysize 2048 -validity 10000 `
-        -storepass freeworld -keypass freeworld -dname "CN=FreeWorld TFT" | Out-Null
-}
+if (-not (Test-Path $ks)) { throw "서명 키(tools\freeworld.keystore)가 없습니다. 백업해 둔 키를 이 위치에 복사하세요." }
+$pwFile = Join-Path $root "tools\keystore.local"
+if (-not (Test-Path $pwFile)) { throw "서명 비밀번호 파일(tools\keystore.local)이 없습니다." }
 $final = Join-Path $root "FreeWorldTFT-$date.apk"
-& $apksigner sign --ks $ks --ks-pass pass:freeworld --key-pass pass:freeworld --out $final "$out\aligned.apk"
+& $apksigner sign --ks $ks --ks-pass "file:$pwFile" --out $final "$out\aligned.apk"
 if ($LASTEXITCODE) { throw "apksigner 실패" }
 $size = [math]::Round((Get-Item $final).Length / 1MB, 2)
 Write-Host "완료: $final ($size MB)"

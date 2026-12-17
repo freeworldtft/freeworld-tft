@@ -14,3 +14,5 @@ app/src/main/res/values/strings.xml
 node_modules/
 # 데이터 도메인 (로컬 전용)
 tools/source.local
+# 서명 비밀번호 (로컬 전용)
+tools/keystore.local
