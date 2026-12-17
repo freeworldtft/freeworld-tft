@@ -1,0 +1,570 @@
+// FreeWorld TFT - 통계 데이터 수집기
+// 사용법: node tools/collect.mjs [--days 3] [--rank EMERALD+] [--skip-icons]
+// 결과: app/src/main/assets/data.json, app/src/main/assets/icons/*, app/data.properties
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ASSETS = path.join(ROOT, "app", "src", "main", "assets");
+const ICONS = path.join(ASSETS, "icons");
+const RAW = path.join(ROOT, "tools", "raw");
+
+const args = process.argv.slice(2);
+const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const DAYS = arg("--days", "3");
+const RANKS = {
+  "ALL": "IRON,BRONZE,SILVER,GOLD,PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER",
+  "PLATINUM+": "PLATINUM,EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER",
+  "EMERALD+": "EMERALD,DIAMOND,MASTER,GRANDMASTER,CHALLENGER",
+  "DIAMOND+": "DIAMOND,MASTER,GRANDMASTER,CHALLENGER",
+  "MASTER+": "MASTER,GRANDMASTER,CHALLENGER",
+};
+const RANK_LABEL = arg("--rank", "EMERALD+"); // 콜라보·아이템·조합 기본 통계의 기준 티어
+const RANK = RANKS[RANK_LABEL] || RANK_LABEL;
+// 앱에서 고를 수 있는 다른 티어 (조합 통계만 따로 받음)
+const EXTRA_RANKS = ["PLATINUM+", "DIAMOND+", "MASTER+"].filter((r) => r !== RANK_LABEL);
+const SKIP_ICONS = args.includes("--skip-icons");
+const QUEUE = "1100";
+
+// 통계 데이터를 받는 곳(도메인)은 코드에 적지 않고 환경 변수 FW_SOURCE로 받음
+//  - GitHub Actions: 저장소 Secrets의 FW_SOURCE
+//  - 내 PC: tools/source.local (git에 올리지 않음) 한 줄에 도메인만 적어 둠
+const SRC = (process.env.FW_SOURCE || (fs.existsSync(new URL("./source.local", import.meta.url)) ? fs.readFileSync(new URL("./source.local", import.meta.url), "utf8") : "")).trim();
+if (!SRC) { console.error("FW_SOURCE(데이터 도메인)가 없습니다. 환경 변수나 tools/source.local에 적어 주세요."); process.exit(1); }
+const SRC_NAME = SRC.split(".")[0];
+
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const HEAD = { "User-Agent": UA, Origin: `https://www.${SRC}`, Referer: `https://www.${SRC}/`, Accept: "application/json" };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function getJson(url, tries = 3) {
+  for (let t = 1; t <= tries; t++) {
+    try {
+      const r = await fetch(url, { headers: HEAD });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } catch (e) {
+      if (t === tries) throw new Error(url + " -> " + e.message);
+      await sleep(1500 * t);
+    }
+  }
+}
+function saveRaw(name, obj) {
+  fs.mkdirSync(RAW, { recursive: true });
+  fs.writeFileSync(path.join(RAW, name), JSON.stringify(obj));
+}
+// ---------- 한글화 ----------
+// 라이엇 한국어 데이터에 영어로 남은 특성 이름
+const KO_NAMES = { "HEARTSTEEL": "하트스틸", "True Damage": "트루 데미지", "Ionic Spark": "이온 스파크" };
+const koName = (n) => { let r = n || ""; for (const [e, k] of Object.entries(KO_NAMES)) r = r.split(e).join(k); return r; };
+// 프로 팁 등 영어 문장 번역 (결과는 tools/translations.json 에 저장해 다음부터 재사용)
+const TR_FILE = path.join(ROOT, "tools", "translations.json");
+const trCache = fs.existsSync(TR_FILE) ? JSON.parse(fs.readFileSync(TR_FILE, "utf8")) : {};
+// 영어 게임 용어 → 공식 한글 이름 (번역 전에 바꿔서 챔피언/특성 이름이 정확히 나오게)
+let GAME_TERMS = [];
+function setGameTerms(lookup) {
+  const m = new Map();
+  for (const arr of [lookup.units, lookup.traits, lookup.items, lookup.augments])
+    for (const x of arr || []) if (x.en_name && x.name && /[가-힣]/.test(x.name) && x.en_name.length >= 3) m.set(x.en_name.toLowerCase(), koName(x.name));
+  GAME_TERMS = [...m.entries()].sort((a, b) => b[0].length - a[0].length);
+}
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, (c) => "\\" + c);
+// 번역 전에 게임 용어를 자리표시(ZQ0QZ)로 바꿔 번역기가 건드리지 못하게 하고, 끝나면 한글 이름으로 되돌림
+const RULES = [
+  [/\bLvl\.?\s*(\d+)\s*re-?roll(ing)?\b/gi, "$1레벨 리롤"], [/\bLvl\.?\s*(\d+)\s*(push|fast)\b/gi, "빠른 $1레벨"],
+  [/\bLvl\.?\s*(\d+)/gi, "레벨 $1"], [/\bre-?roll(ing|s)?\b/gi, "리롤"], [/\bunlocks?\b/gi, "해금"],
+  [/\bitems?\b/gi, "아이템"], [/\bemblems?\b/gi, "상징"], [/\bw\/\s*/gi, "+ "],
+];
+function protect(text) {
+  const keep = [];
+  let t = text;
+  for (const [re, to] of RULES) t = t.replace(re, (...m) => { const v = to.replace(/\$(\d)/g, (_, i) => m[+i] || ""); keep.push(v); return "ZQ" + (keep.length - 1) + "QZ"; });
+  for (const [en, k] of GAME_TERMS)
+    t = t.replace(new RegExp("(?<![A-Za-z])" + esc(en) + "(?![A-Za-z])", "gi"), () => { keep.push(k); return "ZQ" + (keep.length - 1) + "QZ"; });
+  return { t, keep };
+}
+const restore = (t, keep) => t.replace(/ZQ\s*(\d+)\s*QZ/gi, (_, i) => keep[+i] ?? "");
+const POST = [["재굴림", "리롤"], ["잠금 해제", "해금"], ["롤다운", "리롤"]];
+async function ko(text) {
+  if (!text || !/[A-Za-z]{3,}/.test(text)) return text;
+  if (trCache[text]) return trCache[text];
+  const { t: pre, keep } = protect(text);
+  if (!/[A-Za-z]{3,}/.test(pre.replace(/ZQ\d+QZ/g, ""))) { const r = restore(pre, keep); trCache[text] = r; return r; }
+  try {
+    const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=" + encodeURIComponent(pre), { headers: { "User-Agent": UA } });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    let out = restore((j[0] || []).map((x) => x[0]).join(""), keep);
+    for (const [a, b] of POST) out = out.split(a).join(b);
+    if (out) { trCache[text] = out; return out; }
+  } catch (e) { console.warn("  번역 실패:", e.message); }
+  return restore(pre, keep);
+}
+const r2 = (x) => Math.round(x * 100) / 100;
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const splitList = (s, sep) => (s ? s.split(sep).map((x) => x.trim()).filter(Boolean) : []);
+
+async function main() {
+  console.log(`[1/5] 기본 데이터 받는 중 (랭크 ${RANK_LABEL}, 지난 ${DAYS}일)`);
+  const API = `https://api-hc.${SRC}/tft-comps-api`;
+  const STAT = `https://api-hc.${SRC}/tft-stat-api`;
+  const [lookup, compsData, compsStats, patch, collab, augTiers, itemStats, unitItems] = await Promise.all([
+    getJson(`https://data.${SRC}/lookups/TFTSet19_latest_ko_kr.json`).catch(async () => {
+      // 세트가 바뀌면 latest 파일 이름이 바뀌므로 comps_data의 세트명을 보고 다시 시도
+      const cd = await getJson(`${API}/comps_data?queue=${QUEUE}`);
+      return getJson(`https://data.${SRC}/lookups/${cd.tft_set}_latest_ko_kr.json`);
+    }),
+    getJson(`${API}/comps_data?queue=${QUEUE}`),
+    getJson(`${API}/comps_stats?queue=${QUEUE}&patch=current&days=${DAYS}&rank=${RANK}&permit_filter_adjustment=true`),
+    getJson(`${STAT}/patch`).catch(() => null),
+    getJson(`${STAT}/collab?queue=${QUEUE}&patch=current&days=${DAYS}&rank=${RANK}&permit_filter_adjustment=true`).catch(() => null),
+    getJson(`${STAT}/augments_tiers`).catch(() => null),
+    getJson(`${STAT}/items_matches?queue=${QUEUE}&patch=current&days=${DAYS}&rank=${RANK}&permit_filter_adjustment=true`).catch(() => null),
+    getJson(`${API}/unit_items_processed`).catch(() => null),
+  ]);
+  const extraStats = {};
+  for (const r of EXTRA_RANKS) {
+    extraStats[r] = await getJson(`${API}/comps_stats?queue=${QUEUE}&patch=current&days=${DAYS}&rank=${RANKS[r]}&permit_filter_adjustment=true`).catch(() => null);
+  }
+  saveRaw("items.json", itemStats); saveRaw("unit_items.json", unitItems);
+  saveRaw("collab.json", collab); saveRaw("augtiers.json", augTiers);
+  saveRaw("lookup.json", lookup); saveRaw("comps_data.json", compsData); saveRaw("comps_stats.json", compsStats); saveRaw("patch.json", patch);
+
+  setGameTerms(lookup);
+  const set = compsData.tft_set;
+  const clusterId = compsData.cluster_id;
+  const details = compsData.results.data.cluster_details;
+
+  // ---------- 사전 (유닛 / 특성 / 아이템 / 증강) ----------
+  const unitBy = {}; for (const u of lookup.units) { unitBy[u.apiName] = u; for (const a of u.assetNames || []) unitBy[a] = unitBy[a] || u; }
+  // 원본 데이터는 같은 특성을 대소문자만 다르게 쓰기도 함 (DA_OceanSong19 / DA_Oceansong19) → 대소문자 무시
+  const traitRaw = {}, traitLow = {};
+  for (const t of lookup.traits) { traitRaw[t.apiName] = t; traitLow[t.apiName.toLowerCase()] = t; }
+  const traitBy = new Proxy(traitRaw, { get: (o, k) => (typeof k === "string" ? o[k] ?? traitLow[k.toLowerCase()] : o[k]) });
+  const canonT = (k) => traitBy[k]?.apiName || k;
+  const itemBy = {}; for (const i of [...lookup.items, ...(lookup.armory_items || [])]) itemBy[i.apiName] = i;
+  const augBy = {}; for (const a of lookup.augments) augBy[a.apiName] = a;
+  const isEmblem = (it) => !!it && ((it.tags || []).includes("Emblem") || (it.apiName || "").includes("Emblem"));
+
+  // 전체 증강 티어 (전문가 선정)
+  const augTier = {};
+  for (const t of augTiers?.content?.content?.tierList || []) for (const x of t.content || []) if (x?.id && !(x.id in augTier)) augTier[x.id] = t.label;
+  const tierRank = (l) => ({ S: 0, A: 1, B: 2, C: 3, D: 4 }[l] ?? 9);
+  const usedUnits = new Set(), usedTraits = new Set(), usedItems = new Set(), usedAugs = new Set();
+  const U = (a) => { if (unitBy[a]) usedUnits.add(a); return a; };
+  const uL = [], tL = [], uMap = {}, tMap = {};
+  const uIdx = (a) => (a in uMap ? uMap[a] : (uL.push(a), (uMap[a] = uL.length - 1)));
+  const tIdx = (a) => (a in tMap ? tMap[a] : (tL.push(a), (tMap[a] = tL.length - 1)));
+  const I = (a) => { if (itemBy[a]) usedItems.add(a); return a; };
+
+  // ---------- 통계 (필터 적용) ----------
+  const stats = {}; let totalGames = 0;
+  for (const s of compsStats.results) {
+    if (s.cluster === "") { totalGames = s.places[0]; continue; }
+    const p = s.places, n = p[8];
+    if (!n) continue;
+    stats[s.cluster] = {
+      count: n,
+      avg: p.slice(0, 8).reduce((a, v, i) => a + v * (i + 1), 0) / n,
+      win: p[0] / n,
+      top4: (p[0] + p[1] + p[2] + p[3]) / n,
+      places: p.slice(0, 8),
+    };
+  }
+
+  // 티어별 조합 통계: { 티어: { 게임 수, 조합별 [평균, 선택률, 승률, 순방, 판수] } }
+  const rankStats = {};
+  for (const [r, cs] of Object.entries(extraStats)) {
+    if (!cs?.results) continue;
+    let tg = 0; const m = {};
+    for (const s of cs.results) {
+      if (s.cluster === "") { tg = s.places[0]; continue; }
+      const p = s.places, n = p[8];
+      if (!n) continue;
+      m[s.cluster] = [p.slice(0, 8).reduce((a, v, i) => a + v * (i + 1), 0) / n, n, p[0] / n, (p[0] + p[1] + p[2] + p[3]) / n];
+    }
+    if (tg) rankStats[r] = { tg, m };
+  }
+
+  // ---------- 조합 상세 ----------
+  const ids = Object.keys(details);
+  console.log(`[2/5] 조합 상세 ${ids.length}개 받는 중`);
+  const comps = [];
+  const dets = {};
+  let k = 0;
+  for (const id of ids) {
+    k++;
+    try {
+      dets[id] = (await getJson(`${API}/comp_details?comp=${id}&cluster_id=${clusterId}`)).results;
+      saveRaw(`detail_${id}.json`, dets[id]);
+    } catch (e) { console.warn("  상세 실패:", id, e.message); dets[id] = {}; }
+    process.stdout.write(`  ${k}/${ids.length}\r`);
+    await sleep(250);
+  }
+  // 특성 단계별 필요 인원. 라이엇 데이터에 기준이 없는 특성(예: 비치 팝)은
+  // 모든 조합의 선택지에서 그 단계일 때 가장 흔한 유닛 수로 추정
+  const unitCount = (o) => {
+    const cnt = {};
+    for (const u of splitList(o.units_list, "&")) for (const t of unitBy[u]?.traitApiNames || []) cnt[t.toLowerCase()] = (cnt[t.toLowerCase()] || 0) + 1;
+    return cnt;
+  };
+  const seen = {};
+  for (const id of ids) for (const lv in dets[id].options || {}) for (const o of dets[id].options[lv] || []) {
+    const cnt = unitCount(o);
+    for (const x of splitList(o.traits_list, "&")) {
+      const m = x.match(/^(.*)_(\d+)$/); if (!m) continue;
+      const key = m[1].toLowerCase() + "_" + m[2], c = cnt[m[1].toLowerCase()] || 0;
+      ((seen[key] ||= {})[c] = (seen[key][c] || 0) + o.count);
+    }
+  }
+  const needUnits = (trait, lv) => {
+    const known = (traitBy[trait]?.effects || [])[lv - 1]?.minUnits || 0;
+    if (known > 0) return known;
+    const h = seen[trait.toLowerCase() + "_" + lv];
+    if (!h) return 0;
+    return +Object.entries(h).sort((a, b) => b[1] - a[1])[0][0];
+  };
+  k = 0;
+  for (const id of ids) {
+    k++;
+    const cd = details[id];
+    const det = dets[id];
+
+    const st = stats[id];
+    const ov = det.overall || cd.overall || {};
+    const avg = st ? st.avg : ov.avg;
+    const tier = avg < 4.25 ? "S" : avg < 4.5 ? "A" : avg < 4.75 ? "B" : avg < 5 ? "C" : "D";
+    const levelling = cd.levelling || "";
+    let diff = "Medium";
+    if (cd.difficulty < -0.05) diff = "Easy"; else if (cd.difficulty > 0.07 || levelling === "Fast 9") diff = "Hard";
+
+    // 이름: 특성/유닛/영웅증강 이름을 이어 붙임
+    const nameParts = []; let heroAug = null;
+    for (const nm of cd.name || []) {
+      if (nm.type === "trait" && traitBy[nm.name]) { nameParts.push(koName(traitBy[nm.name].name)); usedTraits.add(nm.name); }
+      else if (nm.type === "unit" && unitBy[nm.name]) nameParts.push(unitBy[nm.name].name);
+      else if (augBy[nm.name]) { heroAug = nm.name; usedAugs.add(nm.name); nameParts.push(augBy[nm.name].name); }
+    }
+    if (!nameParts.length) {
+      for (const n of splitList(cd.name_string, ",")) {
+        if (traitBy[n]) nameParts.push(koName(traitBy[n].name));
+        else if (unitBy[n]) nameParts.push(unitBy[n].name);
+        else if (augBy[n]) { heroAug = n; usedAugs.add(n); nameParts.push(augBy[n].name); }
+      }
+    }
+    if (!heroAug) for (const n of splitList(cd.name_string, ",")) if (n.includes("HeroAugment") && augBy[n]) { heroAug = n; usedAugs.add(n); }
+
+    // 빌드(유닛별 아이템) – 유닛당 상위 3개
+    const builds = {};
+    for (const b of det.builds || cd.builds || []) {
+      if (!b.buildName || b.buildName.length === 0) continue;
+      (builds[b.unit] ||= []).push(b);
+    }
+    const buildOut = {};
+    for (const u in builds) {
+      buildOut[U(u)] = builds[u].sort((a, b) => b.count - a.count).slice(0, 3)
+        .map((b) => ({ i: b.buildName.map(I), avg: r2(b.avg), n: b.count }));
+    }
+    // 캐리 순서 (빌드 등장 순)
+    const carryOrder = [...new Set((cd.builds || []).map((b) => b.unit))];
+
+    // 대표 유닛
+    let units = splitList(cd.units_string, ",");
+    const unitCost = (u) => (unitBy[u] ? unitBy[u].cost : 0);
+    units.sort((a, b) => unitCost(b) - unitCost(a));
+    units.sort((a, b) => { const ia = carryOrder.indexOf(a), ib = carryOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    units.forEach(U);
+    const stars = (cd.stars || []).filter((s) => units.includes(s));
+
+    const traits = splitList(cd.traits_string, ",").map((t) => { const m = t.match(/^(.*)_(\d+)$/); if (m && traitBy[m[1]]) usedTraits.add(canonT(m[1])); return m ? [canonT(m[1]), +m[2]] : [t, 1]; });
+
+    // 상황별 여부: 영웅 증강 또는 상징이 필요한 조합
+    const emblems = (cd.top_itemNames || []).filter((x) => x.pcnt >= 0.5 && isEmblem(itemBy[x.itemNames])).map((x) => I(x.itemNames));
+    const centroidMax = Math.max(0, ...(cd.centroid || [0]));
+    const situational = (cd.name_string || "").includes("Augment") || emblems.length > 0 || centroidMax < 1;
+
+    // 초반 (레벨 4~7) – 라운드 승률 포함
+    const early = {};
+    for (const lv in det.early_options || {}) {
+      early[lv] = det.early_options[lv].slice(0, 6).map((o) => ({ u: splitList(o.unit_list, "&").map(U), avg: r2(o.avg), win: r3(o.win), n: o.count }));
+    }
+    // 레벨별 선택지 (7~10) – 사용자 지정용 변형 전부
+    const options = {};
+    // 상징(+1 특성) 판별: 유닛들이 주는 특성 수보다 높은 단계가 활성화돼 있으면 그 특성 상징을 낀 것
+    const embTraitsOf = (o) => {
+      const cnt = {};
+      for (const u of splitList(o.units_list, "&")) for (const t of unitBy[u]?.traitApiNames || []) cnt[t.toLowerCase()] = (cnt[t.toLowerCase()] || 0) + 1;
+      const out = [];
+      for (const x of splitList(o.traits_list, "&")) {
+        const m = x.match(/^(.*)_(\d+)$/); if (!m || !traitBy[m[1]]) continue;
+        const need = needUnits(m[1], +m[2]);
+        if (need > (cnt[m[1].toLowerCase()] || 0) && need > 1) out.push(canonT(m[1]));
+      }
+      return out;
+    };
+    for (const lv in det.options || {}) {
+      const arr = det.options[lv];
+      if (!arr || !arr.length) continue;
+      // 많이 쓰인 순 50개 + 상징 특성마다 8개. 유닛/특성은 전역 번호(uL/tL)로 저장해 용량을 줄임
+      const sorted = [...arr].sort((a, b) => b.count - a.count);
+      const pick = new Set(sorted.slice(0, 50));
+      const perEmb = {};
+      for (const o of sorted) for (const t of embTraitsOf(o)) { perEmb[t] = (perEmb[t] || 0) + 1; if (perEmb[t] <= 8 && o.count >= 10) pick.add(o); }
+      options[lv] = sorted.filter((o) => pick.has(o)).map((o) => {
+        const e = embTraitsOf(o).map((t) => (usedTraits.add(t), tIdx(t)));
+        const r = {
+          u: splitList(o.units_list, "&").map((x) => uIdx(U(x))),
+          t: splitList(o.traits_list, "&").map((x) => { const m = x.match(/^(.*)_(\d+)$/); if (!m || !traitBy[m[1]]) return -1; usedTraits.add(canonT(m[1])); return tIdx(canonT(m[1])) * 10 + +m[2]; }).filter((x) => x >= 0),
+          avg: r2(o.avg), n: o.count,
+        };
+        if (e.length) r.e = e;
+        return r;
+      });
+    }
+    // 최종 레벨 분포
+    const flTotal = (det.final_levels || []).reduce((a, f) => a + f.count, 0) || 1;
+    const finalLevels = (det.final_levels || []).map((f) => ({ lv: +f.level, pct: r3(f.count / flTotal), avg: r2(f.avg) })).sort((a, b) => a.lv - b.lv);
+    // 레벨업 타이밍
+    const levelUp = (det.levels || []).map((l) => ({ lv: l.level, at: l.stage ? `${l.stage}-${l.round}` : "-" })).sort((a, b) => a.lv - b.lv);
+    // 리롤 횟수 (레벨별 평균)
+    const rerolls = {};
+    for (const lv in det.rerolls || {}) { const r = det.rerolls[lv]; if (+lv >= 4 && r.matches > 0) rerolls[lv] = Math.round((r.rerolls / r.matches) * 10) / 10; }
+    // 배치: 유닛별 선호 칸 (상위 4개)
+    const pos = {};
+    for (const u in det.positioning?.units || {}) {
+      pos[u] = det.positioning.units[u].positions.slice(0, 4).map((p) => +p.cell.split("_")[1]);
+    }
+    // 초밥집 우선순위: 아이템 사용량을 재료 아이템 단위로 합산
+    const comp = {}; let base = 0;
+    for (const it of det.itemNames || []) {
+      const d = itemBy[it.itemNames];
+      if (!base && it.pcnt) base = Math.floor(it.count / it.pcnt);
+      if (!d || !d.composition) continue;
+      const seen = {};
+      for (const c of d.composition) {
+        comp[c] ||= { count: 0, ps: 0 };
+        if (!seen[c]) { comp[c].count += it.count; comp[c].ps += it.avg * it.count; seen[c] = 1; }
+      }
+    }
+    const carousel = Object.entries(comp).filter(([c]) => itemBy[c])
+      .map(([c, v]) => ({ i: I(c), p: r2(base ? v.count / base : 0) }))
+      .sort((a, b) => b.p - a.p).slice(0, 10);
+    // 핵심 아이템
+    const topItems = (cd.top_itemNames || []).slice(0, 10).map((x) => ({ i: I(x.itemNames), p: r2(x.pcnt), avg: r2(x.avg) }));
+    // 유닛 통계 (등장률/평균)
+    const unitStats = (det.unit_stats || []).filter((u) => u.pcnt >= 0.05 && unitBy[u.unit]).slice(0, 20)
+      .map((u) => ({ u: U(u.unit), p: r2(u.pcnt), avg: r2(u.avg) }));
+    // 특성 통계
+    const traitStats = (det.traits || []).filter((t) => traitBy[t.trait]).slice(0, 15).map((t) => {
+      usedTraits.add(canonT(t.trait));
+      return { t: canonT(t.trait), lv: (t.levels || []).map((l) => ({ l: l.level, n: l.count, avg: r2(l.avg) })) };
+    });
+    // 카운터 (상위 5개, 이 조합을 상대로 평균 등수 변화)
+    const counters = (det.counters || []).filter((c) => String(c.against) !== String(id)).slice(0, 6).map((c) => ({ id: String(c.against), d: r2(c.place_change) }));
+    // 프로 팁 & 증강
+    const pro = [];
+    for (const pc of (det.proComps || []).slice(0, 2)) {
+      const c = pc?.content?.content; if (!c) continue;
+      // 프로 증강 등급표: variations 중 type=tierlist 이고 제목에 augment 가 들어간 것
+      const tiers = [];
+      const tl = (c.variations || []).find((v) => v?.type === "tierlist" && /augment/i.test(v.title || ""));
+      for (const t of tl?.tiers || []) {
+        const list = (t.content || []).map((x) => x?.apiName).filter((an) => an && augBy[an]);
+        list.forEach((an) => usedAugs.add(an));
+        if (list.length) tiers.push({ l: t.label, a: list });
+      }
+      pro.push({ title: await ko(pc.content.metadata?.title || ""), by: (pc.content.author?.riotid || "").split("#")[0], notes: await ko((c.notes || "").slice(0, 1500)), tiers });
+    }
+    // 대체 기물: 대표 유닛이 아닌데 자주 쓰이는 유닛
+    const alts = (det.unit_stats || []).filter((u) => unitBy[u.unit] && !units.includes(u.unit) && u.pcnt >= 0.08)
+      .sort((a, b) => b.pcnt - a.pcnt).slice(0, 10).map((u) => ({ u: U(u.unit), p: r2(u.pcnt), avg: r2(u.avg) }));
+    // 상징 활용: 이 조합에서 쓰인 상징과 주로 든 유닛
+    const embTrait = (api) => { const t = api.replace(/_Emblem$/, ""); return traitBy[t] ? t : (itemBy[api]?.associatedTraits || [])[0] || null; };
+    const embl = (det.itemNames || []).filter((x) => isEmblem(itemBy[x.itemNames]) && x.count >= 30)
+      .sort((a, b) => b.count - a.count).slice(0, 14).map((x) => ({
+        i: I(x.itemNames), t: (() => { const t = embTrait(x.itemNames); if (t) usedTraits.add(t); return t; })(), p: r3(x.pcnt), avg: r2(x.avg), n: x.count,
+        u: (x.units || []).filter((y) => unitBy[y.units] && y.count >= 20).slice(0, 3).map((y) => ({ u: U(y.units), avg: r2(y.avg), p: r2(y.item_pick) })),
+      }));
+    // 추천 증강: 조합 특성 관련 증강 + 전체 상위 증강
+
+    // 팀 코드
+    const code = (() => {
+      const list = units.filter((u) => unitBy[u]?.code);
+      let s = "02";
+      for (let i = 0; i < 10; i++) s += list[i] ? unitBy[list[i]].code : "000";
+      return s + set;
+    })();
+
+    comps.push({
+      id, tier, name: nameParts.join(" ") || id, lvl: levelling, diff, heroAug, emblems,
+      situ: situational,
+      avg: r2(avg), pick: r2(st ? (st.count / totalGames) * 8 : 0), win: r3(st ? st.win : 0), top4: r3(st ? st.top4 : 0), n: st ? st.count : ov.count || 0, bn: ov.count || 0,
+      rk: Object.fromEntries(Object.entries(rankStats).filter(([, v]) => v.m[id]).map(([r, v]) => { const x = v.m[id]; return [r, [r2(x[0]), r2((x[1] / v.tg) * 8), r3(x[2]), r3(x[3]), x[1]]]; })),
+      units, stars, traits, alts, embl, builds: buildOut, early, options, finalLevels, levelUp, rerolls, pos, carousel, topItems, unitStats, traitStats, counters, pro, code,
+    });
+  }
+  comps.sort((a, b) => a.avg - b.avg);
+
+  // 전체 증강 티어 (S, A 일부)
+
+  // ---------- 콜라보 바리에이션 ----------
+  const collabOut = [];
+  for (const g of collab?.groups || []) {
+    if (!g.active || !g.active.count) continue;
+    const avg = g.active.avg;
+    collabOut.push({
+      u: (g.units || []).filter((u) => unitBy[u]).map(U),
+      tier: avg < 4.25 ? "S" : avg < 4.5 ? "A" : avg < 4.75 ? "B" : avg < 5 ? "C" : "D",
+      avg: r2(avg), f: r3(g.active.frequency), n: g.active.count,
+      bp: (g.breakpoints || []).map((b) => ({ m: b.min_units, avg: r2(b.avg), f: r3(b.frequency), top4: r3(b.count ? b.top_4s / b.count : 0), win: r3(b.count ? b.wins / b.count : 0) })),
+      play: (g.units_played || []).filter((u) => unitBy[u.unit]).slice(0, 12).map((u) => ({ u: U(u.unit), c: u.collab ? 1 : 0, f: r2(u.frequency), avg: r2(u.avg) })),
+      lv: (g.levels || []).filter((l) => l.level >= 5 && l.count >= 30).map((l) => ({
+        l: l.level, n: l.count, avg: r2(l.avg),
+        b: (l.typical_board || []).filter((x) => unitBy[x.unit]).map((x) => ({ u: U(x.unit), f: r2(x.frequency) })),
+      })),
+    });
+  }
+  collabOut.sort((a, b) => a.avg - b.avg);
+  if (collab) usedTraits.add("DA_Collab19");
+
+  // ---------- 아이템 티어 ----------
+  const itemCat = (it) => {
+    const t = it?.tags || [];
+    // 뒤집개·프라이팬·전략가 시리즈는 상징/레벨을 주는 특수 아이템이라 성적 비교가 어려워 기타로
+    if (/Spatula|FryingPan|Tacticians/.test(it?.apiName || "")) return "etc";
+    if (t.includes("Radiant") || t.includes("Item.Equippable.Item.Radiant")) return "radiant";
+    if (t.includes("Artifact") || t.includes("Item.Equippable.Item.Artifact")) return "artifact";
+    if (t.includes("Emblem") || (it?.apiName || "").includes("Emblem")) return "emblem";
+    if (t.includes("Component")) return "component";
+    if (t.includes("Item.Equippable.Item.Support")) return "support";
+    // 재료 2개로 만드는 아이템만 '완성', 특성 보상처럼 만들 수 없는 것은 '기타'
+    if (t.includes("Item.Equippable.Item.Craftable") || (it?.composition || []).length === 2) return "craft";
+    return "etc";
+  };
+  const itemTierOut = [];
+  const totalPlayers = ((itemStats?.games || [])[0]?.count || 0) * 8;
+  for (const r of itemStats?.results || []) {
+    const it = itemBy[r.itemName]; if (!it) continue;
+    const p = r.places || [], n = p.reduce((a, v) => a + v, 0);
+    if (n < 100) continue;
+    const avg = p.reduce((a, v, i) => a + v * (i + 1), 0) / n;
+    const tier = "B";
+    const pop = (unitItems?.itemNames?.[r.itemName]?.units || []).map((x) => x.unit).filter((u) => unitBy[u]).slice(0, 5).map(U);
+    itemTierOut.push({ i: I(r.itemName), c: itemCat(it), t: tier, avg: r2(avg), top4: r3((p[0] + p[1] + p[2] + p[3]) / n), win: r3(p[0] / n), n, f: totalPlayers ? r3(n / totalPlayers) : 0, u: pop });
+  }
+  itemTierOut.sort((a, b) => a.avg - b.avg);
+  // 종류(완성/찬란/유물/상징…)별로 평균 등수 순위를 매겨 상위 15% S, 25% A, 30% B, 20% C, 나머지 D
+  const byCat = {};
+  for (const x of itemTierOut) (byCat[x.c] ||= []).push(x);
+  for (const arr of Object.values(byCat)) arr.forEach((x, i) => { const q = (i + 0.5) / arr.length; x.t = q < 0.15 ? "S" : q < 0.4 ? "A" : q < 0.7 ? "B" : q < 0.9 ? "C" : "D"; });
+
+  // ---------- 유닛별 정보: 전체 성적, 많이 드는 아이템, 3아이템 조합(삼신기) ----------
+  // 삼신기는 모든 조합의 빌드 통계를 합쳐 계산 (같은 아이템 3개 묶음끼리 판수·평균 등수 합산)
+  const agg = {};
+  for (const id of ids) for (const b of dets[id].builds || []) {
+    if (!unitBy[b.unit] || !b.buildName || b.buildName.length !== 3) continue;
+    const key = [...b.buildName].sort().join("|");
+    const u = (agg[b.unit] ||= {});
+    const x = (u[key] ||= { i: [...b.buildName].sort(), n: 0, ps: 0 });
+    x.n += b.count; x.ps += b.avg * b.count;
+  }
+  const unitInfo = {};
+  for (const [u, info] of Object.entries(unitItems?.units || {})) {
+    if (!unitBy[u]) continue;
+    const builds = Object.values(agg[u] || {}).filter((x) => x.n >= 30)
+      .sort((a, b) => b.n - a.n).slice(0, 6)
+      .map((x) => ({ i: x.i.map(I), avg: r2(x.ps / x.n), n: x.n }));
+    unitInfo[U(u)] = {
+      avg: r2(info.avg), pick: r3(info.pick), n: info.count,
+      items: (info.items || []).map((x) => x.itemName).filter((x) => itemBy[x]).slice(0, 8).map(I),
+      builds,
+    };
+  }
+
+  // ---------- 증강 티어 (전문가 티어 + 등급/라운드/유형) ----------
+  const augTierOut = [];
+  for (const a of lookup.augments) {
+    const t = augTier[a.apiName]; if (!t) continue;
+    usedAugs.add(a.apiName);
+    // 같은 증강이 라운드별로 여러 번 들어 있으면 하나로 합침
+    const prev = augTierOut.find((x) => x.a === a.apiName);
+    if (prev) { for (const r of a.rounds || []) if (!prev.rd.includes(r)) prev.rd.push(r); continue; }
+    augTierOut.push({ a: a.apiName, t, r: (a.rarity || "").toLowerCase(), rd: [...(a.rounds || [])], g: a.manual_tags || [] });
+  }
+  augTierOut.sort((x, y) => tierRank(x.t) - tierRank(y.t));
+
+  // ---------- 사전 출력 ----------
+  console.log("\n[3/5] 사전 정리 중");
+  const unitsOut = {};
+  for (const a of usedUnits) {
+    const u = unitBy[a];
+    for (const t of u.traitApiNames || []) if (traitBy[t]) usedTraits.add(t);
+    unitsOut[a] = { n: u.name, c: u.cost, t: (u.traitApiNames || []).filter((t) => traitBy[t]) };
+  }
+  const traitsOut = {};
+  for (const a of usedTraits) {
+    const t = traitBy[a]; if (!t) continue;
+    let bp = (t.effects || []).map((e) => e.minUnits), stl = (t.effects || []).map((e) => e.style);
+    if (!bp.some((x) => x > 0)) { bp = []; stl = []; for (let L = 1; L <= 6 && needUnits(a, L); L++) { bp.push(needUnits(a, L)); stl.push(Math.min(L, 3)); } }
+    traitsOut[a] = { n: koName(t.name), bp, st: stl, ic: (t.icon || "").toLowerCase() };
+  }
+  const itemsOut = {};
+  for (const a of usedItems) { const i = itemBy[a]; itemsOut[a] = { n: koName(i.name), cp: (i.composition || []).filter((c) => itemBy[c]), e: isEmblem(i) ? 1 : 0 }; for (const c of itemsOut[a].cp) usedItems.add(c); }
+  for (const a of usedItems) if (!itemsOut[a]) { const i = itemBy[a]; itemsOut[a] = { n: koName(i.name), cp: [], e: isEmblem(i) ? 1 : 0 }; }
+  const augsOut = {};
+  for (const a of usedAugs) if (augBy[a]) augsOut[a] = { n: (() => { let n = koName(augBy[a].name); const m = a.match(/(Plus)+$/i); if (m && !n.endsWith("+")) n += "+".repeat(m[0].length / 4); return n; })(), ic: (augBy[a].icon || "").toLowerCase(), t: augTier[a] || "", r: (augBy[a].rarity || "").toLowerCase() };
+
+  const now = new Date();
+  const pad = (x) => String(x).padStart(2, "0");
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const patchName = (() => {
+    if (!patch) return "";
+    const p = Array.isArray(patch) ? patch[0] : patch;
+    if (p?.patch) return p.patch + (p.b_patch_version || "");
+    return p?.name || p?.current || (typeof p === "string" ? p : "");
+  })();
+  const out = {
+    meta: { date, set, patch: String(patchName || ""), games: totalGames, days: +DAYS, rank: RANK_LABEL, ranks: Object.fromEntries([[RANK_LABEL, totalGames], ...Object.entries(rankStats).map(([r, v]) => [r, v.tg])]), updated: compsData.updated },
+    units: unitsOut, traits: traitsOut, items: itemsOut, augs: augsOut, uL, tL, comps, collab: collabOut, itemTier: itemTierOut, augTier: augTierOut, unitInfo,
+  };
+  fs.writeFileSync(TR_FILE, JSON.stringify(trCache, null, 1));
+  fs.mkdirSync(ASSETS, { recursive: true });
+  fs.writeFileSync(path.join(ASSETS, "data.json"), JSON.stringify(out));
+  fs.writeFileSync(path.join(ROOT, "app", "data.properties"), `dataDate=${date}\n`);
+  console.log(`  조합 ${comps.length}개 (상황별 ${comps.filter((c) => c.situ).length}개), 유닛 ${usedUnits.size}, 특성 ${usedTraits.size}, 아이템 ${usedItems.size}, 증강 ${usedAugs.size}`);
+  console.log(`  data.json ${(fs.statSync(path.join(ASSETS, "data.json")).size / 1024).toFixed(0)} KB`);
+
+  // ---------- 아이콘 ----------
+  if (SKIP_ICONS) { console.log("[4/5] 아이콘 건너뜀"); }
+  else {
+    console.log("[4/5] 아이콘 받는 중");
+    const jobs = [];
+    const CDN = `https://cdn.${SRC}/cdn-cgi/image/width=72,height=72,format=webp/https://cdn.${SRC}/file/${SRC_NAME}/`;
+    for (const a of usedUnits) jobs.push(["u", a.toLowerCase(), CDN + "champions/" + a.toLowerCase() + ".png"]);
+    for (const a of usedItems) jobs.push(["i", a.toLowerCase(), CDN + "items/" + a.toLowerCase() + ".png"]);
+    for (const a of usedTraits) jobs.push(["t", a.toLowerCase(), CDN + "traits/" + a.toLowerCase() + ".png"]);
+    for (const a of usedAugs) jobs.push(["a", a.toLowerCase(), CDN + "augments/" + augsOut[a].ic + ".png"]);
+    let ok = 0, skip = 0, fail = [];
+    const queue = [...jobs];
+    async function worker() {
+      while (queue.length) {
+        const [dir, name, url] = queue.shift();
+        const f = path.join(ICONS, dir, name + ".webp");
+        if (fs.existsSync(f) && fs.statSync(f).size > 0) { skip++; continue; }
+        try {
+          const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "image/webp,image/*" } });
+          if (!r.ok) throw new Error(r.status);
+          fs.mkdirSync(path.dirname(f), { recursive: true });
+          fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+          ok++;
+        } catch (e) { fail.push(dir + "/" + name); }
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker));
+    console.log(`  새로 받음 ${ok}, 기존 ${skip}, 실패 ${fail.length}${fail.length ? " (" + fail.slice(0, 8).join(", ") + ")" : ""}`);
+  }
+  console.log(`[5/5] 완료: 데이터 날짜 ${date}`);
+}
+
+main().catch((e) => { console.error("수집 실패:", e.message); process.exit(1); });

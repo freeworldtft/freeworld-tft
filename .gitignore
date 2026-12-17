@@ -1,0 +1,16 @@
+# 빌드 결과물
+build/
+out/
+*.apk
+*.idsig
+*.zip
+# 서명 키는 절대 올리지 않음
+*.keystore
+# 수집 원본/생성 파일 (data.json은 data 브랜치와 Releases에 보관)
+tools/raw/
+app/data.properties
+app/src/main/assets/data.json
+app/src/main/res/values/strings.xml
+node_modules/
+# 데이터 도메인 (로컬 전용)
+tools/source.local

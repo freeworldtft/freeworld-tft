@@ -1,0 +1,73 @@
+﻿# FreeWorld TFT APK 빌드 (Gradle 없이 Android SDK 도구만 사용)
+# 사용법: powershell -ExecutionPolicy Bypass -File tools\build.ps1
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$app = Join-Path $root "app"
+$out = Join-Path $root "build"
+
+# ---- 도구 위치 ----
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }
+$bt = Get-ChildItem (Join-Path $sdk "build-tools") -Directory | Sort-Object Name -Descending | Select-Object -First 1
+$platform = Get-ChildItem (Join-Path $sdk "platforms") -Directory | Sort-Object Name -Descending | Select-Object -First 1
+if (-not $bt -or -not $platform) { throw "Android SDK(build-tools, platforms)를 찾지 못했습니다: $sdk" }
+$androidJar = Join-Path $platform.FullName "android.jar"
+$aapt2 = Join-Path $bt.FullName "aapt2.exe"
+$d8 = Join-Path $bt.FullName "d8.bat"
+$zipalign = Join-Path $bt.FullName "zipalign.exe"
+$apksigner = Join-Path $bt.FullName "apksigner.bat"
+$jdk = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { (Get-ChildItem "C:\Program Files\Microsoft" -Directory -Filter "jdk-17*" | Select-Object -First 1).FullName }
+if (-not $jdk) { throw "JDK 17을 찾지 못했습니다" }
+$env:JAVA_HOME = $jdk
+$env:Path = "$jdk\bin;$env:Path"
+$javac = Join-Path $jdk "bin\javac.exe"
+$jar = Join-Path $jdk "bin\jar.exe"
+$keytool = Join-Path $jdk "bin\keytool.exe"
+
+# ---- 앱 이름 (데이터 날짜는 앱 안에 표시. 데이터는 매일 자동 갱신) ----
+$date = (Get-Content (Join-Path $app "data.properties") | Where-Object { $_ -like "dataDate=*" }) -replace "dataDate=", ""
+$valuesDir = Join-Path $app "src\main\res\values"
+$buildTime = Get-Date -Format "yyMMdd_HHmm"   # 앱 안 설정에 보이는 빌드 시각 (예: 261217_1301)
+$strings = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<resources>`n    <string name=`"app_name`">FreeWorld TFT</string>`n    <string name=`"build_time`">$buildTime</string>`n</resources>`n"
+[IO.File]::WriteAllText((Join-Path $valuesDir "strings.xml"), $strings, (New-Object Text.UTF8Encoding $false))
+$versionCode = [int](Get-Date -Format "yyMMddHH")   # 앱 버전 번호 (예: 26121715). 배포할 때마다 커져야 함
+
+Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$out\classes", "$out\dex" | Out-Null
+
+Write-Host "[1/5] 리소스 컴파일"
+& $aapt2 compile --dir (Join-Path $app "src\main\res") -o "$out\res.zip"
+if ($LASTEXITCODE) { throw "aapt2 compile 실패" }
+& $aapt2 link -o "$out\base.apk" -I $androidJar --manifest (Join-Path $app "src\main\AndroidManifest.xml") `
+    --min-sdk-version 26 --target-sdk-version 35 `
+    --version-code $versionCode --version-name $date "$out\res.zip"
+if ($LASTEXITCODE) { throw "aapt2 link 실패" }
+
+Write-Host "[2/5] 자바 컴파일"
+$srcs = Get-ChildItem (Join-Path $app "src\main\java") -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+& $javac --release 11 -encoding UTF-8 -nowarn -classpath $androidJar -d "$out\classes" @srcs
+if ($LASTEXITCODE) { throw "javac 실패" }
+
+Write-Host "[3/5] DEX 변환"
+& $jar cf "$out\classes.jar" -C "$out\classes" .
+& $d8 --release --min-api 26 --lib $androidJar --output "$out\dex" "$out\classes.jar"
+if ($LASTEXITCODE) { throw "d8 실패" }
+
+Write-Host "[4/5] APK 묶기"
+Copy-Item "$out\base.apk" "$out\unsigned.apk"
+Push-Location "$out\dex"; & $jar uf "$out\unsigned.apk" classes.dex; Pop-Location
+# 에셋은 jar로 넣어야 경로 구분자가 '/'로 들어갑니다 (aapt2 -A 는 Windows에서 '\'를 씀)
+& $jar uf "$out\unsigned.apk" -C (Join-Path $app "src\main") assets
+& $zipalign -p -f 4 "$out\unsigned.apk" "$out\aligned.apk"
+if ($LASTEXITCODE) { throw "zipalign 실패" }
+
+Write-Host "[5/5] 서명"
+$ks = Join-Path $root "tools\freeworld.keystore"
+if (-not (Test-Path $ks)) {
+    & $keytool -genkeypair -keystore $ks -alias freeworld -keyalg RSA -keysize 2048 -validity 10000 `
+        -storepass freeworld -keypass freeworld -dname "CN=FreeWorld TFT" | Out-Null
+}
+$final = Join-Path $root "FreeWorldTFT-$date.apk"
+& $apksigner sign --ks $ks --ks-pass pass:freeworld --key-pass pass:freeworld --out $final "$out\aligned.apk"
+if ($LASTEXITCODE) { throw "apksigner 실패" }
+$size = [math]::Round((Get-Item $final).Length / 1MB, 2)
+Write-Host "완료: $final ($size MB)"
