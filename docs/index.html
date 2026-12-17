@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeWorld TFT — TFT 모바일 오버레이</title>
+<meta name="description" content="전략적 팀 전투(TFT) 모바일 게임 화면 위에서 메타 조합·배치·아이템을 바로 보는 무료 오버레이 앱">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <img src="img/icon.png" alt=""><span class="name">FreeWorld TFT</span>
+  <nav><a class="on" href="./">소개</a><a href="stats.html">통계</a><a href="terms.html">이용약관</a><a href="privacy.html">개인정보</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1>게임 화면 위에서<br>바로 보는 TFT 메타</h1>
+      <p>FreeWorld TFT는 전략적 팀 전투(TFT) 모바일을 위한 무료 오버레이 앱입니다. 게임 위에 떠 있는 작은 버블을 누르면 메타 조합, 배치, 유닛별 아이템, 증강 티어를 앱 전환 없이 볼 수 있습니다.</p>
+      <a class="btn" href="https://github.com/freeworldtft/freeworld-tft/releases/latest/download/FreeWorldTFT.apk">안드로이드 앱 받기</a>
+      <a class="btn ghost" href="stats.html">통계 보기</a>
+      <p class="note">안드로이드 전용 · 광고 없음 · 회원가입 없음 · 게임 중 통신 없음</p>
+    </div>
+    <img class="shot" src="img/shot-list.jpg" alt="게임 화면 위에 띄운 메타 조합 목록">
+  </div>
+
+  <section>
+    <h2>기능</h2>
+    <div class="grid">
+      <div class="card"><b>메타 조합</b><span>평균 등수·순방·1등 확률로 정렬한 조합 목록. 티어별(플래티넘+~마스터+) 통계로 바꿔 볼 수 있습니다.</span></div>
+      <div class="card"><b>배치와 빠른 시작</b><span>레벨별 구성과 추천 배치. 배치판은 고정하고 구성만 넘겨 볼 수 있습니다.</span></div>
+      <div class="card"><b>유닛 삼신기</b><span>챔피언마다 많이 쓰는 아이템 3개 조합과 그 챔피언을 쓰는 덱.</span></div>
+      <div class="card"><b>아이템·증강 티어</b><span>아이템 성적과 전문가 증강 티어를 이름으로 바로 검색.</span></div>
+      <div class="card"><b>가볍게</b><span>데이터는 앱을 켤 때만 받아 두고, 게임 중에는 통신하지 않습니다.</span></div>
+      <div class="card"><b>가로·폴더블 화면</b><span>가로 화면 우선 설계, 폴더블 펼침·접힘에도 맞춰집니다.</span></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <img class="shot" src="img/shot-detail.jpg" alt="조합 상세: 레벨별 구성과 배치">
+    <div>
+      <h2>어떻게 만들어지나요</h2>
+      <p class="muted" style="font-size:1rem">매일 자정(한국 시간) 최근 랭크 경기 통계를 모아 새 데이터 파일을 만들고, 앱은 켤 때 새 데이터가 있으면 내려받습니다. 다음 단계로 <a href="stats.html">Riot Games API로 직접 경기 기록을 모아 만드는 통계</a>를 준비하고 있습니다.</p>
+      <p class="muted" style="font-size:1rem">개인이 만든 팬 프로젝트입니다. 의견과 오류 제보: <a href="mailto:freeworldtft@gmail.com">freeworldtft@gmail.com</a></p>
+    </div>
+  </section>
+
+  <hr>
+
+  <section lang="en">
+    <h2>About (English)</h2>
+    <p class="muted" style="font-size:1rem">FreeWorld TFT is a free, ad-free overlay app for Teamfight Tactics on Android. A small floating bubble opens a panel over the game with meta compositions, positioning, item builds per champion and augment tiers, so players don't need to switch apps. The app has no accounts, no ads and no analytics, and it does not use the network during play. We are building our own statistics from the Riot Games API (match history of ranked games, aggregated per composition, champion and item build); see the <a href="stats.html">prototype statistics</a>. Contact: <a href="mailto:freeworldtft@gmail.com">freeworldtft@gmail.com</a></p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p><a href="terms.html">이용약관 / Terms</a> · <a href="privacy.html">개인정보처리방침 / Privacy</a> · <a href="https://github.com/freeworldtft/freeworld-tft">GitHub</a></p>
+  <p>FreeWorld TFT isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+</div></footer>
+</body>
+</html>
