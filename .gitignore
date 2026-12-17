@@ -16,3 +16,8 @@ node_modules/
 tools/source.local
 # 서명 비밀번호 (로컬 전용)
 tools/keystore.local
+
+# 라이엇 API 키와 수집 결과 (로컬 전용)
+tools/riot.local
+tools/riot-cache/
+tools/riot-out/
