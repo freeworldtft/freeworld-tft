@@ -614,7 +614,7 @@ final class Panel {
         } else v.addView(hscroll(fr));
 
         if (showSituHelp) {
-            TextView help = Ui.text(ctx, "상황별 조합: 특정 증강·상징·아이템이 나왔을 때만 노려 볼 만한 조합입니다. 체크를 끄면 언제든 쓰기 좋은 기본 조합만 보입니다.", 12, Ui.TX2, false);
+            TextView help = Ui.text(ctx, "상황별 조합: 특정 증강·상징·아이템이 나왔을 때만 노려 볼 만한 조합입니다.\n체크를 끄면 언제든 쓰기 좋은 기본 조합만 보입니다.", 12, Ui.TX2, false);
             help.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
             help.setBackground(Ui.round(Ui.BG2, 8));
             help.setOnClickListener(x -> { showSituHelp = false; render(); });
@@ -1844,6 +1844,7 @@ final class Panel {
 
     private View levelUpRow(Data.Comp c) {
         LinearLayout lvl = Ui.row(ctx);
+        lvl.setBaselineAligned(false); lvl.setGravity(Gravity.TOP); // ↻ 기호는 다른 글꼴이라 줄 높이가 달라서, 칸을 위에 맞춤
         for (int i = 0; i < c.levelUpLv.length; i++) {
             int L = c.levelUpLv[i];
             LinearLayout cell = Ui.col(ctx);
@@ -1854,9 +1855,9 @@ final class Panel {
             at.setPadding(0, Ui.dp(2), 0, Ui.dp(2));
             cell.addView(at);
             Float rr = c.rerolls.get(L);
-            String rs = rr == null ? " " : "↻" + (rr >= 10 ? String.valueOf(Math.round(rr)) : String.format(Locale.ROOT, "%.1f", rr));
+            String rs = rr == null || rr < 0.5f ? "-" : "↻" + Math.round(rr) + "회"; // 그 레벨에서 한 판에 리롤한 평균 횟수
             boolean hot = rr != null && rr >= 10;
-            cell.addView(Ui.line(ctx, rs, hot ? 11.5f : 10.5f, hot ? 0xFFFF9E45 : Ui.TX2, hot));
+            cell.addView(Ui.line(ctx, rs, 11.5f, hot ? 0xFFFF9E45 : Ui.TX2, true));
             lvl.addView(cell, Ui.lpw(0, -2, 1));
         }
         return lvl;
@@ -1967,10 +1968,6 @@ final class Panel {
         right.setPadding(0, 0, 0, Ui.dp(6));
         right.addView(smallTitle("레벨업: " + Ui.levelling(c.lvl)));
         right.addView(levelUpRow(c), Ui.lp(-1, -2));
-        TextView lh = Ui.line(ctx, "↻ 그 레벨 리롤 골드 · 주황 = 리롤 구간", 10, Ui.TX3, false);
-        lh.setGravity(Gravity.CENTER);
-        lh.setPadding(0, Ui.dp(2), 0, 0);
-        right.addView(lh, Ui.lp(-1, -2));
         right.addView(smallTitle("공동 선택 우선순위"));
         right.addView(carouselRow(c, 24));
         String[] topAugs = null;

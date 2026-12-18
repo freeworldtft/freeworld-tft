@@ -265,8 +265,7 @@ function panelOver(c) {
       <div class="rtitle">배치${st.lv !== "early" || st.pick >= 0 ? " <small>왼쪽에서 고른 구성</small>" : ""}</div>
       ${boardSvg(board, c.pos, stars)}
       <div class="rtitle">레벨업: <b>${lvlKo(c.lvl)}</b></div>
-      <div class="lvgrid">${lu.map((x) => { const rr = (c.rerolls || {})[x.lv]; return `<div><span>${x.lv}레벨</span><b>${x.at && x.at !== "-" ? x.at : "–"}</b><i data-tip="${x.lv}레벨에서 평균 ${rr == null ? 0 : rr}골드를 새로고침에 씀"${rr >= 10 ? ' class="hot"' : ""}>↻ ${rr == null ? "-" : rr >= 10 ? Math.round(rr) : rr}</i></div>`; }).join("")}</div>
-      <p class="lvhint">위: 그 레벨로 올리는 라운드 · 아래 ↻: 그 레벨에서 새로고침에 쓰는 골드 (주황 = 여기서 리롤)</p>
+      <div class="lvgrid">${lu.map((x) => { const rr = (c.rerolls || {})[x.lv]; return `<div><span>${x.lv}레벨</span><b>${x.at && x.at !== "-" ? x.at : "–"}</b><i data-tip="${x.lv}레벨에서 한 판에 평균 ${rr == null ? 0 : rr}번 리롤"${rr >= 10 ? ' class="hot"' : ""}>${rr == null || rr < 0.5 ? "-" : "↻" + Math.round(rr) + "회"}</i></div>`; }).join("")}</div>
       ${topAugs ? `<div class="rtitle">추천 증강 <small>프로 S티어</small></div><div class="augline">${topAugs.a.slice(0, 6).map((a) => `<span data-tip="${esc(aName(a))}">${augIcon(a, "ic")}</span>`).join("")}</div>` : ""}
       <div class="rtitle">공동 선택 우선순위</div>
       <div class="carousel">${(c.carousel || []).slice(0, 9).map((x, i) => `${i ? '<span class="arr">›</span>' : ""}<span class="cit" data-tip="${esc(iName(x.i))} · 게임당 ${x.p.toFixed(1)}개">${img("i", x.i, "ic", "")}<em>×${Math.max(1, Math.round(x.p))}</em></span>`).join("")}</div>
@@ -292,7 +291,7 @@ function panelStat(c) {
   return `<div class="three">
     <div class="pcol"><div class="rtitle">특성 단계별 평균 등수 <small>비율</small></div><div class="lscroll">${(c.traitStats || []).map((t) => { const tot = t.lv.reduce((s, l) => s + l.n, 0) || 1; return `<div class="trow">${img("t", t.t, "ic s", "")}<b>${esc(tName(t.t))}</b><div>${[...t.lv].sort((a, b) => a.l - b.l).map((l) => `<span class="tag" data-tip="${pct(l.n / tot, 0)}의 판">${D.traits[t.t]?.bp?.[l.l - 1] ?? l.l} → <b class="${avgCls(l.avg)}">${f2(l.avg)}</b></span>`).join("")}</div></div>`; }).join("")}</div></div>
     <div class="pcol"><div class="rtitle">최종 레벨 <small>비율 · 평균 등수</small></div><div class="bars">${fl.map((x) => `<div class="barrow"><span>${x.lv}레벨</span><div class="track"><div class="fill" style="width:${(x.pct / maxP * 100).toFixed(0)}%"></div></div><span class="n">${pct(x.pct, 0)} · <b class="${avgCls(x.avg)}">${f2(x.avg)}</b></span></div>`).join("")}</div>
-      <div class="rtitle" style="margin-top:14px">레벨별 리롤 골드</div><div class="bars">${rr.map(([l, v]) => `<div class="barrow"><span>${l}레벨</span><div class="track"><div class="fill" style="width:${(v / maxR * 100).toFixed(0)}%;background:var(--mid)"></div></div><span class="n">${v}골드</span></div>`).join("")}</div></div>
+      <div class="rtitle" style="margin-top:14px">레벨별 리롤 횟수 <small>한 판 평균</small></div><div class="bars">${rr.map(([l, v]) => `<div class="barrow"><span>${l}레벨</span><div class="track"><div class="fill" style="width:${(v / maxR * 100).toFixed(0)}%;background:var(--mid)"></div></div><span class="n">${v}회</span></div>`).join("")}</div></div>
     <div class="pcol"><div class="rtitle">통계 (${RANK_KO[rank] || rank})</div><div class="kgrid"><div><b class="${avgCls(c.avg)}">${f2(c.avg)}</b><span>평균 등수</span></div><div><b>${pct(c.top4)}</b><span>순방</span></div><div><b>${pct(c.win)}</b><span>1등</span></div><div><b>${pickPct(c.pick)}</b><span>픽률</span></div><div><b>${num(c.n)}</b><span>게임</span></div></div></div>
   </div>`;
 }
