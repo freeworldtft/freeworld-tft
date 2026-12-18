@@ -107,11 +107,8 @@ final class Data {
     final List<ItemTier> itemTiers = new ArrayList<>();
     final List<AugTier> augTiers = new ArrayList<>();
     final Map<String, UnitInfo> unitInfo = new HashMap<>();
-    /** 보상표: 챔피언 해금 조건, 조우자 */
-    static final class Unlock { String unit, cond; int level; }
-    static final class Encounter { String name, desc; }
-    final List<Unlock> unlocks = new ArrayList<>();
-    final List<Encounter> encounters = new ArrayList<>();
+    /** 보상표 (True Damage·하이퍼팝·8비트·트위스티드 페이트 등) – 화면에서 바로 읽도록 JSON 그대로 */
+    JSONArray rewardTables;
 
     private static Data instance;
 
@@ -323,16 +320,8 @@ final class Data {
             d.byId.put(c2.id, c2);
         }
         d.traitList = tL;
-        JSONArray ul = root.optJSONArray("unlocks");
-        if (ul != null) for (int i = 0; i < ul.length(); i++) {
-            JSONObject o = ul.getJSONObject(i); Unlock x = new Unlock();
-            x.unit = o.optString("u"); x.cond = o.optString("c"); x.level = o.optInt("lv"); d.unlocks.add(x);
-        }
-        JSONArray en = root.optJSONArray("encounters");
-        if (en != null) for (int i = 0; i < en.length(); i++) {
-            JSONObject o = en.getJSONObject(i); Encounter x = new Encounter();
-            x.name = o.optString("n"); x.desc = o.optString("d"); d.encounters.add(x);
-        }
+        JSONObject rw = root.optJSONObject("rewards");
+        d.rewardTables = rw == null ? null : rw.optJSONArray("tables");
         JSONObject ui2 = root.optJSONObject("unitInfo");
         if (ui2 != null) for (Iterator<String> it = ui2.keys(); it.hasNext(); ) {
             String k = it.next(); JSONObject o = ui2.getJSONObject(k); UnitInfo x = new UnitInfo();

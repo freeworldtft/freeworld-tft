@@ -1208,64 +1208,156 @@ final class Panel {
 
     // ================= 유닛 (챔피언별 삼신기·덱) =================
 
-    /** 보상표: 챔피언 해금 조건(가격별) · 조우자 */
+    /** 보상표: 특성·기물별 무작위 보상 (위에서 표를 고름) */
     private void renderRewards(LinearLayout v) {
-        LinearLayout top = Ui.col(ctx);
-        top.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(4));
-        String[][] tabs = {{"unlock", "챔피언 해금 조건 " + data.unlocks.size()}, {"enc", "조우자 " + data.encounters.size()}};
-        top.addView(hscroll(chipRow(tabs, Prefs.rewardTab, i -> Prefs.rewardTab = tabs[i][0])));
-        v.addView(top);
+        org.json.JSONArray tables = data.rewardTables;
+        if (tables == null || tables.length() == 0) {
+            TextView t = note("보상표 자료가 아직 없습니다. 다음 데이터 갱신(자정) 뒤에 나옵니다.");
+            t.setPadding(Ui.dp(14), Ui.dp(14), Ui.dp(14), Ui.dp(14));
+            v.addView(t);
+            setContent(v);
+            return;
+        }
+        org.json.JSONObject cur = tables.optJSONObject(0);
+        for (int i = 0; i < tables.length(); i++) if (tables.optJSONObject(i).optString("id").equals(Prefs.rewardTab)) cur = tables.optJSONObject(i);
+        final String curId = cur.optString("id");
+
+        // 표 고르기: 아이콘 + 이름
+        LinearLayout pick = Ui.row(ctx);
+        pick.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(6));
+        for (int i = 0; i < tables.length(); i++) {
+            org.json.JSONObject t = tables.optJSONObject(i);
+            String id = t.optString("id");
+            boolean on = id.equals(curId);
+            LinearLayout b = Ui.row(ctx);
+            b.setGravity(Gravity.CENTER_VERTICAL);
+            b.setPadding(Ui.dp(6), Ui.dp(5), Ui.dp(12), Ui.dp(5));
+            b.setBackground(on ? Ui.round(Ui.AC_SOFT, 999) : Ui.round(Ui.BG2, 999));
+            Widgets.IconRow ic = new Widgets.IconRow(ctx, 24, false);
+            org.json.JSONObject icn = t.optJSONObject("icon");
+            if (icn != null && !icn.optString("t").isEmpty()) {
+                Widgets.IconRow.E e = new Widgets.IconRow.E(); e.b = Icons.get('t', icn.optString("t")); ic.es.add(e);
+            } else if (icn != null && !icn.optString("u").isEmpty()) ic.es.add(Widgets.unitEntry(data, icn.optString("u"), null, null, null));
+            b.addView(ic);
+            TextView n = Ui.line(ctx, t.optString("name"), 13, on ? Ui.AC : Ui.TX2, on);
+            n.setPadding(Ui.dp(6), 0, 0, 0);
+            b.addView(n);
+            b.setOnClickListener(x -> { Prefs.rewardTab = id; render(); });
+            pick.addView(b, Ui.margins(Ui.lp(-2, -2), 0, 0, 6, 0));
+        }
+        v.addView(hscroll(pick));
+
         ScrollView sv = new ScrollView(ctx);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body = Ui.col(ctx);
-        body.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(12));
+        body.setPadding(Ui.dp(10), Ui.dp(2), Ui.dp(10), Ui.dp(14));
         sv.addView(body);
-        if ("enc".equals(Prefs.rewardTab)) {
-            body.addView(note("게임 시작 때 나오는 조우자 효과입니다."), Ui.margins(Ui.lp(-1, -2), 2, 2, 2, 8));
-            for (Data.Encounter e : data.encounters) {
-                LinearLayout r = Ui.col(ctx);
-                r.setPadding(Ui.dp(12), Ui.dp(9), Ui.dp(12), Ui.dp(10));
-                r.setBackground(Ui.round(Ui.CARD, 10));
-                r.addView(Ui.text(ctx, e.name, 13.5f, Ui.TX, true));
-                TextView d = Ui.text(ctx, e.desc, 12.5f, Ui.TX2, false);
-                d.setLineSpacing(0, 1.25f);
-                d.setPadding(0, Ui.dp(3), 0, 0);
-                r.addView(d);
-                body.addView(r, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 6));
-            }
-        } else {
-            body.addView(note("조건을 채우면 다음 상점에 그 챔피언이 확정으로 나옵니다."), Ui.margins(Ui.lp(-1, -2), 2, 2, 2, 6));
-            int lastCost = -1;
-            for (Data.Unlock x : data.unlocks) {
-                Data.Unit du = data.units.get(x.unit);
-                int cost = du == null ? 0 : du.cost;
-                if (cost != lastCost) {
-                    lastCost = cost;
-                    TextView h = Ui.line(ctx, cost + "코스트", 12.5f, Ui.costColor(cost), true);
-                    h.setPadding(Ui.dp(2), Ui.dp(10), 0, Ui.dp(4));
-                    body.addView(h);
-                }
-                LinearLayout r = Ui.row(ctx);
-                r.setGravity(Gravity.CENTER_VERTICAL);
-                r.setPadding(Ui.dp(8), Ui.dp(7), Ui.dp(10), Ui.dp(7));
-                r.setBackground(Ui.round(Ui.CARD, 10));
-                Widgets.IconRow ic = new Widgets.IconRow(ctx, 34, false);
-                ic.es.add(Widgets.unitEntry(data, x.unit, null, null, null));
-                r.addView(ic);
-                LinearLayout tx = Ui.col(ctx);
-                tx.setPadding(Ui.dp(10), 0, Ui.dp(6), 0);
-                tx.addView(Ui.text(ctx, du == null ? x.unit : du.name, 13.5f, Ui.TX, true));
-                TextView c = Ui.text(ctx, x.cond, 12.5f, Ui.TX2, false);
-                c.setLineSpacing(0, 1.2f);
-                c.setPadding(0, Ui.dp(2), 0, 0);
-                tx.addView(c);
-                r.addView(tx, Ui.lpw(0, -2, 1));
-                if (x.level > 0) r.addView(Ui.tag(ctx, x.level + "레벨부터", Ui.MID));
-                body.addView(r, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 5));
-            }
+        org.json.JSONArray desc = cur.optJSONArray("desc");
+        if (desc != null) for (int i = 0; i < desc.length(); i++) body.addView(note("· " + desc.optString(i)), Ui.margins(Ui.lp(-1, -2), 2, 0, 2, 2));
+        org.json.JSONArray groups = cur.optJSONArray("groups");
+        for (int g = 0; groups != null && g < groups.length(); g++) {
+            org.json.JSONObject grp = groups.optJSONObject(g);
+            TextView gt = Ui.line(ctx, grp.optString("title"), 13.5f, Ui.TX, true);
+            gt.setPadding(Ui.dp(2), Ui.dp(12), 0, Ui.dp(6));
+            body.addView(gt);
+            org.json.JSONArray tiers = grp.optJSONArray("tiers");
+            for (int k = 0; tiers != null && k < tiers.length(); k++) body.addView(rewardTier(tiers.optJSONObject(k)), Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 6));
         }
         v.addView(sv, Ui.lpw(-1, 0, 1));
         setContent(v);
+    }
+
+    /** 보상표 한 단계: 왼쪽 단계 이름, 오른쪽 확률별 보상 */
+    private View rewardTier(org.json.JSONObject tier) {
+        LinearLayout card = Ui.row(ctx);
+        card.setPadding(Ui.dp(12), Ui.dp(9), Ui.dp(10), Ui.dp(9));
+        card.setBackground(Ui.round(Ui.CARD, 10));
+        LinearLayout left = Ui.col(ctx);
+        left.addView(Ui.text(ctx, tier.optString("label"), 13.5f, Ui.MID, true));
+        if (!tier.optString("sub").isEmpty()) left.addView(Ui.text(ctx, tier.optString("sub"), 11.5f, Ui.TX2, false));
+        org.json.JSONArray cu = tier.optJSONArray("cu");
+        if (cu != null) {
+            Widgets.Flow f = new Widgets.Flow(ctx, 2, 2);
+            for (int i = 0; i < cu.length(); i++) {
+                Widgets.IconRow ic = new Widgets.IconRow(ctx, 22, false);
+                ic.es.add(Widgets.unitEntry(data, cu.optString(i), null, null, null));
+                f.addView(ic);
+            }
+            left.addView(f, Ui.margins(Ui.lp(-1, -2), 0, 4, 0, 0));
+        }
+        card.addView(left, new LinearLayout.LayoutParams(Ui.dp(widthDp >= 520 ? 150 : 108), -2));
+        LinearLayout right = Ui.col(ctx);
+        org.json.JSONArray rows = tier.optJSONArray("rows");
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            org.json.JSONObject row = rows.optJSONObject(i);
+            LinearLayout line = Ui.row(ctx);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            String head = row.has("p") ? pctLabel(row.optDouble("p")) : row.optString("label");
+            if (!head.isEmpty()) {
+                TextView h = Ui.line(ctx, head, 12, row.has("p") ? Ui.AC : Ui.TX2, true);
+                h.setMinWidth(Ui.dp(row.has("p") ? 46 : 0));
+                h.setPadding(0, 0, Ui.dp(6), 0);
+                line.addView(h);
+            }
+            Widgets.Flow f = new Widgets.Flow(ctx, 5, 4);
+            org.json.JSONArray r = row.optJSONArray("r");
+            for (int j = 0; r != null && j < r.length(); j++) f.addView(rewardChip(r.optJSONObject(j)));
+            line.addView(f, Ui.lpw(0, -2, 1));
+            right.addView(line, Ui.margins(Ui.lp(-1, -2), 0, i == 0 ? 0 : 4, 0, 0));
+            if (!row.optString("note").isEmpty()) {
+                TextView n = Ui.text(ctx, "※ " + row.optString("note"), 11, Ui.TX2, false);
+                n.setPadding(Ui.dp(52), Ui.dp(2), 0, 0);
+                right.addView(n);
+            }
+        }
+        card.addView(right, Ui.lpw(0, -2, 1));
+        return card;
+    }
+
+    private static String pctLabel(double p) {
+        double x = p * 100;
+        if (Math.abs(x - Math.round(x)) < 0.05) return Math.round(x) + "%";
+        if (Math.abs(x - 33.3) < 0.1) return "33.3%";
+        return String.format(java.util.Locale.ROOT, "%.1f%%", x);
+    }
+
+    /** 보상 한 칸: 아이콘 + 이름 (+ ×개수) */
+    private View rewardChip(org.json.JSONObject o) {
+        LinearLayout c = Ui.row(ctx);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(8), Ui.dp(3));
+        c.setBackground(Ui.round(Ui.BG2, 7));
+        int n = o.optInt("n", 1);
+        String name;
+        if (o.has("g")) {
+            name = o.optInt("g") + " 골드";
+            TextView t = Ui.line(ctx, "● " + name, 12, Ui.MID, true);
+            t.setPadding(Ui.dp(5), Ui.dp(2), 0, Ui.dp(2));
+            c.addView(t);
+            return c;
+        }
+        Widgets.IconRow ic = null;
+        if (o.has("i")) {
+            ic = new Widgets.IconRow(ctx, 22, false); ic.es.add(Widgets.itemEntry(data, o.optString("i"), null));
+            name = itemName(o.optString("i"));
+        } else if (o.has("u")) {
+            ic = new Widgets.IconRow(ctx, 22, false); ic.es.add(Widgets.unitEntry(data, o.optString("u"), null, null, null));
+            Data.Unit du = data.units.get(o.optString("u"));
+            name = du == null ? o.optString("u") : du.name;
+        } else name = o.optString("t");
+        if (ic != null) c.addView(ic);
+        TextView t = Ui.line(ctx, name + (n > 1 ? " ×" + n : ""), 12, Ui.TX, false);
+        t.setPadding(Ui.dp(ic == null ? 5 : 4), Ui.dp(2), 0, Ui.dp(2));
+        c.addView(t);
+        org.json.JSONArray of = o.optJSONArray("of");
+        if (of != null) {
+            Widgets.IconRow us = new Widgets.IconRow(ctx, 20, false);
+            for (int i = 0; i < of.length(); i++) us.es.add(Widgets.unitEntry(data, of.optString(i), null, null, null));
+            TextView ch = Ui.line(ctx, " 중", 11, Ui.TX2, false);
+            c.addView(us, Ui.margins(Ui.lp(-2, -2), 6, 0, 0, 0));
+            c.addView(ch);
+        }
+        return c;
     }
 
     private void renderUnits(LinearLayout v) {

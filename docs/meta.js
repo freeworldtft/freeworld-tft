@@ -10,7 +10,7 @@ const RAR_KO = { silver: "실버", gold: "골드", prismatic: "프리즘" };
 const GRP_KO = { combat: "전투", econ: "경제", items: "아이템", scaling: "성장", trait: "특성", misc: "기타" };
 
 let D = null, rank = "", view = "comps";
-const st = { q: "", type: "all", situ: true, sort: "avg", unitCost: 0, unitQ: "", itemCat: "all", itemQ: "", augR: "all", augQ: "", augG: "all", rw: "unlock", dtab: "over" };
+const st = { q: "", type: "all", situ: true, sort: "avg", unitCost: 0, unitQ: "", itemCat: "all", itemQ: "", augR: "all", augQ: "", augG: "all", rw: "", dtab: "over" };
 try { Object.assign(st, JSON.parse(localStorage.getItem("fw.web") || "{}"), { q: "", unitQ: "", itemQ: "", augQ: "" }); } catch (e) {}
 const save = () => { try { localStorage.setItem("fw.web", JSON.stringify(st)); localStorage.setItem("fw.rank", rank); } catch (e) {} };
 
@@ -247,11 +247,10 @@ function drawUnits() {
   box.querySelectorAll("[data-u]").forEach((x) => x.onclick = () => go("units", x.dataset.u));
 }
 function unitDetail(u) {
-  const i = D.unitInfo[u] || {}, du = D.units[u] || {}, ul = (D.unlocks || []).find((x) => x.u === u);
+  const i = D.unitInfo[u] || {}, du = D.units[u] || {};
   const comps = D.comps.filter((c) => c.units.includes(u)).sort((a, b) => a.avg - b.avg).slice(0, 10);
   return `<div class="dhead">${img("u", u, "pic cost" + du.c, uName(u)).replace('class="pic', 'style="width:64px;height:64px;border-radius:12px;border:3px solid" class="pic')}<div><h2>${esc(uName(u))}</h2><div class="tags"><span class="tag">${du.c}코스트</span>${(du.t || []).map((t) => `<span class="tag">${img("t", t, "ic s", tName(t))} ${esc(tName(t))}</span>`).join("")}</div></div></div>
     <div class="kpis"><div class="kpi"><b class="${avgCls(i.avg)}">${f2(i.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(i.pick, 0)}</b><span>게임당 사용</span></div><div class="kpi"><b>${num(i.n)}</b><span>사용된 수</span></div></div>
-    ${ul ? `<div class="sec"><h3>해금 조건</h3>${esc(ul.c)}${ul.lv ? ` <span class="tag med">${ul.lv}레벨부터</span>` : ""}</div>` : ""}
     <div class="sec"><h3>추천 아이템 <small>많이 쓰는 순</small></h3>${(i.items || []).map((x) => `<span class="inline" style="margin:3px 12px 3px 0">${img("i", x, "ic", iName(x))}${esc(iName(x))}</span>`).join("")}</div>
     <div class="sec"><h3>3아이템 빌드 <small>평균 등수 · 게임 수</small></h3><table class="t"><tbody>${(i.builds || []).slice(0, 10).map((b) => `<tr><td>${b.i.map((x) => img("i", x, "ic", iName(x))).join(" ")} <span class="muted2" style="font-size:.82rem">${b.i.map(iName).join(", ")}</span></td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n muted2">${num(b.n)}</td></tr>`).join("")}</tbody></table></div>
     <div class="sec"><h3>이 챔피언이 들어가는 조합</h3><table class="t"><tbody>${comps.map((c) => `<tr class="click" data-go="${c.id}"><td><span class="badge t-${c.tier}" style="display:inline-grid;width:26px;height:26px;font-size:.8rem">${c.tier}</span> <b>${esc(c.name)}</b></td><td class="n ${avgCls(c.avg)}"><b>${f2(c.avg)}</b></td><td class="n muted2">${pct(c.pick, 2)}</td></tr>`).join("") || `<tr><td class="muted2">없음</td></tr>`}</tbody></table></div>`;
@@ -304,20 +303,25 @@ function collabDetail(n) {
     <div class="sec"><h3>함께 쓰는 챔피언 <small>사용률 · 평균 등수</small></h3><table class="t"><tbody>${(x.play || []).map((p) => `<tr><td><span class="inline">${img("u", p.u, "ic cost" + uCost(p.u), uName(p.u))}${esc(uName(p.u))}${p.c ? ' <span class="tag ac">콜라보</span>' : ""}</span></td><td class="n">${pct(p.f, 0)}</td><td class="n ${avgCls(p.avg)}">${f2(p.avg)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
-// ---------- 보상표 ----------
+// ---------- 보상표 (특성·기물별 무작위 보상) ----------
+const pctL = (p) => { const x = p * 100; return Math.abs(x - Math.round(x)) < 0.05 ? Math.round(x) + "%" : Math.abs(x - 33.3) < 0.1 ? "33.3%" : x.toFixed(1) + "%"; };
+function rewardChip(o) {
+  const n = o.n > 1 ? ` <b>×${o.n}</b>` : "";
+  if (o.g != null) return `<span class="rw gold">● ${o.g} 골드</span>`;
+  if (o.i) return `<span class="rw">${img("i", o.i, "ic s", iName(o.i))}${esc(iName(o.i))}${n}</span>`;
+  if (o.u) return `<span class="rw">${img("u", o.u, "ic s cost" + uCost(o.u), uName(o.u))}${esc(uName(o.u))}${n}</span>`;
+  return `<span class="rw txt">${esc(o.t)}${n}${(o.of || []).length ? ` <span class="of">${o.of.map((u) => img("u", u, "ic s cost" + uCost(u), uName(u))).join("")} 중</span>` : ""}</span>`;
+}
 function renderRewards(el) {
-  const ul = D.unlocks || [], en = D.encounters || [];
-  el.innerHTML = `<div class="filters">${chips([["unlock", `챔피언 해금 조건 ${ul.length}`], ["enc", `조우자 ${en.length}`]], st.rw, "rw")}</div><div id="rlist"></div>`;
+  const tables = D.rewards?.tables || [];
+  if (!tables.length) { el.innerHTML = `<div class="empty">보상표 자료는 다음 데이터 갱신(자정) 뒤에 나옵니다.</div>`; return; }
+  const cur = tables.find((t) => t.id === st.rw) || tables[0];
+  const tIcon = (t) => t.icon?.t ? img("t", t.icon.t, "ic s", t.name) : t.icon?.u ? img("u", t.icon.u, "ic s", t.name) : "";
+  el.innerHTML = `<div class="filters">${tables.map((t) => `<button class="chip${t.id === cur.id ? " on" : ""}" data-k="rw" data-v="${esc(t.id)}"><span class="inline">${tIcon(t)}${esc(t.name)}</span></button>`).join("")}</div>
+    <div class="sec"><h3>${tIcon(cur)} ${esc(cur.name)}</h3>${(cur.desc || []).map((d) => `<p class="muted2" style="margin:2px 0">${esc(d)}</p>`).join("")}</div>
+    ${cur.groups.map((g) => `<div class="group">${esc(g.title)}</div>${g.tiers.map((t) => `<div class="rtier"><div class="rlab"><b>${esc(t.label)}</b>${t.sub ? `<span>${esc(t.sub)}</span>` : ""}${(t.cu || []).length ? `<div class="cu">${t.cu.map((u) => img("u", u, "ic s cost" + uCost(u), uName(u))).join("")}</div>` : ""}</div><div class="rrows">${t.rows.map((r) => `<div class="rrow">${r.p != null ? `<span class="rp">${pctL(r.p)}</span>` : r.label ? `<span class="rp lab">${esc(r.label)}</span>` : ""}<div class="rchips">${r.r.map(rewardChip).join("")}</div></div>${r.note ? `<div class="rnote">※ ${esc(r.note)}</div>` : ""}`).join("")}</div></div>`).join("")}`).join("")}
+    <p class="hint" style="margin-top:14px">보상표 기준일 ${esc(D.rewards.updated || "")}. 패치로 보상이 바뀌면 고쳐 올립니다.</p>`;
   bindChips(el);
-  const box = $("#rlist");
-  if (st.rw === "enc") {
-    box.innerHTML = en.length ? `<p class="hint">게임 시작 때 나오는 조우자 효과입니다.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${en.map((e) => `<div class="card"><div class="tx"><b>${esc(e.n)}</b><p>${esc(e.d)}</p></div></div>`).join("")}</div>` : `<div class="empty">조우자 자료는 다음 데이터 갱신(자정) 뒤에 나옵니다.</div>`;
-    return;
-  }
-  if (!ul.length) { box.innerHTML = `<div class="empty">해금 조건 자료는 다음 데이터 갱신(자정) 뒤에 나옵니다.</div>`; return; }
-  const costs = [...new Set(ul.map((x) => uCost(x.u)))].sort((a, b) => a - b);
-  box.innerHTML = `<p class="hint">조건을 채우면 다음 상점에 그 챔피언이 확정으로 나옵니다.</p>` + costs.map((c) => { const g = ul.filter((x) => uCost(x.u) === c); return `<div class="group"><span class="tag cost${c}" style="border:2px solid">${c}코스트</span><span class="cnt">${g.length}명</span></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">${g.map((x) => `<div class="card click" data-u="${x.u}">${img("u", x.u, "pic cost" + c, uName(x.u))}<div class="tx"><b>${esc(uName(x.u))}${x.lv ? ` <span class="tag med">${x.lv}레벨부터</span>` : ""}</b><p>${esc(x.c)}</p></div></div>`).join("")}</div>`; }).join("");
-  box.querySelectorAll("[data-u]").forEach((x) => x.onclick = () => go("units", x.dataset.u));
 }
 
 // ---------- 상세 시트 ----------

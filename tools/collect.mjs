@@ -496,13 +496,28 @@ async function main() {
 
   // ---------- 사전 출력 ----------
   console.log("\n[3/5] 사전 정리 중");
-  // ---------- 보상표: 해금 조건 · 조우자 (게임 데이터 그대로) ----------
-  const plain = (t) => String(t || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-  const unlocks = (lookup.units || [])
-    .filter((u) => u.unlock && u.unlock.manual_conditions && unitBy[u.apiName] && unitBy[u.apiName].cost)
-    .map((u) => ({ u: U(u.apiName), c: plain(u.unlock.manual_conditions), lv: u.unlock.levelRequired || 0 }))
-    .sort((x, y) => (unitBy[x.u].cost - unitBy[y.u].cost) || unitBy[x.u].name.localeCompare(unitBy[y.u].name, "ko"));
-  const encounters = (lookup.encounters || []).filter((e) => e.name).map((e) => ({ n: plain(e.name), d: plain(e.desc || e.postSpawnDesc) }));
+  // ---------- 보상표: tools/rewards.json (손으로 관리) – 아이디를 확인하고 아이콘을 받게 표시 ----------
+  let rewards = null;
+  try {
+    const rw = JSON.parse(fs.readFileSync(new URL("./rewards.json", import.meta.url), "utf8"));
+    const miss = new Set();
+    const ref = (o) => {
+      if (o.i) { if (itemBy[o.i]) I(o.i); else miss.add("아이템 " + o.i); }
+      if (o.u) { if (unitBy[o.u]) U(o.u); else miss.add("유닛 " + o.u); }
+      for (const u of o.of || []) { if (unitBy[u]) U(u); else miss.add("유닛 " + u); }
+    };
+    for (const t of rw.tables) {
+      if (t.icon?.t) { if (traitBy[t.icon.t]) usedTraits.add(canonT(t.icon.t)); else miss.add("특성 " + t.icon.t); }
+      if (t.icon?.u) ref({ u: t.icon.u });
+      for (const g of t.groups) for (const tier of g.tiers) {
+        for (const u of tier.cu || []) ref({ u });
+        for (const row of tier.rows) for (const o of row.r) ref(o);
+      }
+    }
+    if (miss.size) console.log("  ⚠ 보상표에서 게임 데이터에 없는 아이디: " + [...miss].join(", "));
+    if (rw.set && rw.set !== set) console.log(`  ⚠ 보상표는 ${rw.set} 기준인데 지금 시즌은 ${set} – 보상표를 새로 고쳐야 합니다 (앱에는 넣지 않음)`);
+    else rewards = { updated: rw.updated, tables: rw.tables };
+  } catch (e) { console.log("  ⚠ 보상표를 읽지 못함: " + e.message); }
 
   const unitsOut = {};
   for (const a of usedUnits) {
@@ -534,7 +549,7 @@ async function main() {
   })();
   const out = {
     meta: { date, set, patch: String(patchName || ""), games: totalGames, days: +DAYS, rank: RANK_LABEL, ranks: Object.fromEntries([[RANK_LABEL, totalGames], ...Object.entries(rankStats).map(([r, v]) => [r, v.tg])]), updated: compsData.updated },
-    units: unitsOut, traits: traitsOut, items: itemsOut, augs: augsOut, uL, tL, comps, collab: collabOut, itemTier: itemTierOut, augTier: augTierOut, unitInfo, unlocks, encounters,
+    units: unitsOut, traits: traitsOut, items: itemsOut, augs: augsOut, uL, tL, comps, collab: collabOut, itemTier: itemTierOut, augTier: augTierOut, unitInfo, rewards,
   };
   fs.writeFileSync(TR_FILE, JSON.stringify(trCache, null, 1));
   fs.mkdirSync(ASSETS, { recursive: true });
