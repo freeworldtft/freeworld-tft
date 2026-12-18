@@ -43,6 +43,7 @@ final class Prefs {
     static String tierQuery = "";
     static final Set<String> collabPick = new LinkedHashSet<>(); // 콜라보: 고른 챔피언
     static String unitPick = null;        // 유닛 상세
+    static String rewardTab = "unlock";   // 보상표: unlock(해금 조건) / enc(조우자)
     static int unitCost = 0;              // 유닛 목록 가격 필터 (0 = 전체)
     static String banner = null;          // 방금 새 데이터를 받았을 때 목록 위에 한 번 보여줄 문구         // 아이템/증강 이름 검색
     static int collabIdx = -1;            // 콜라보 상세

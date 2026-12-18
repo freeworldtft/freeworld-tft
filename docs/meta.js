@@ -1,0 +1,352 @@
+// FreeWorld TFT 웹 통계 보기 – 앱과 같은 data.json 을 읽어 브라우저에서 그림
+"use strict";
+const BASE = "https://raw.githubusercontent.com/freeworldtft/freeworld-tft/data/";
+const qs = new URLSearchParams(location.search);
+const DATA_URL = qs.get("data") || BASE + "data.json";
+const RANK_ORDER = ["PLATINUM+", "EMERALD+", "DIAMOND+", "MASTER+"];
+const RANK_KO = { "PLATINUM+": "플래티넘+", "EMERALD+": "에메랄드+", "DIAMOND+": "다이아몬드+", "MASTER+": "마스터+" };
+const CAT_KO = [["all", "전체"], ["craft", "완성"], ["radiant", "찬란"], ["artifact", "유물"], ["emblem", "상징"], ["support", "서포트"], ["component", "재료"], ["etc", "기타"]];
+const RAR_KO = { silver: "실버", gold: "골드", prismatic: "프리즘" };
+const GRP_KO = { combat: "전투", econ: "경제", items: "아이템", scaling: "성장", trait: "특성", misc: "기타" };
+
+let D = null, rank = "", view = "comps";
+const st = { q: "", type: "all", situ: true, sort: "avg", unitCost: 0, unitQ: "", itemCat: "all", itemQ: "", augR: "all", augQ: "", augG: "all", rw: "unlock", dtab: "over" };
+try { Object.assign(st, JSON.parse(localStorage.getItem("fw.web") || "{}"), { q: "", unitQ: "", itemQ: "", augQ: "" }); } catch (e) {}
+const save = () => { try { localStorage.setItem("fw.web", JSON.stringify(st)); localStorage.setItem("fw.rank", rank); } catch (e) {} };
+
+// ---------- 작은 도구 ----------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const icon = (t, api) => api ? `${BASE}icons/${t}/${String(api).toLowerCase()}.webp` : "";
+const img = (t, api, cls = "ic", title = "") => api ? `<img class="${cls}" src="${icon(t, api)}" alt="${esc(title)}" title="${esc(title)}" loading="lazy" onerror="this.style.visibility='hidden'">` : "";
+const pct = (x, d = 1) => x == null ? "-" : (x * 100).toFixed(d) + "%";
+const f2 = (x) => x == null ? "-" : Number(x).toFixed(2);
+const num = (n) => n == null ? "-" : n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + "만" : n.toLocaleString("ko-KR");
+const avgCls = (a) => a < 4.25 ? "g1" : a < 4.5 ? "g2" : a < 4.75 ? "g3" : "g4";
+const tierOf = (a) => a < 4.25 ? "S" : a < 4.5 ? "A" : a < 4.75 ? "B" : a < 5 ? "C" : "D";
+const uName = (u) => D.units[u]?.n || u;
+const uCost = (u) => D.units[u]?.c || 0;
+const iName = (i) => D.items[i]?.n || i;
+const tName = (t) => D.traits[t]?.n || t;
+const aName = (a) => D.augs[a]?.n || a;
+const lvlKo = (l) => !l ? "" : l.startsWith("lvl ") ? l.slice(4) + "레벨 리롤" : l === "Fast 8" ? "빠른 8레벨" : l === "Fast 9" ? "빠른 9레벨" : "표준";
+const diffKo = (d) => d === "Easy" ? ["쉬움", "easy"] : d === "Hard" ? ["어려움", "hard"] : ["보통", "med"];
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const cho = (s) => [...String(s)].map((ch) => { const c = ch.charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join("");
+const norm = (s) => String(s).toLowerCase().replace(/\s+/g, "");
+function match(text, q) {
+  if (!q) return true;
+  const t = norm(text), n = norm(q);
+  if (t.includes(n)) return true;
+  return /^[ㄱ-ㅎ]+$/.test(n) && cho(t).includes(n);
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 1800); }
+
+function unitHtml(u, opt = {}) {
+  const c = uCost(u), items = opt.items || [];
+  return `<div class="u" title="${esc(uName(u))}">${opt.star ? '<span class="st">★★★</span>' : ""}${img("u", u, "pic cost" + c, uName(u))}` +
+    (opt.items !== undefined ? `<div class="its">${items.slice(0, 3).map((i) => img("i", i, "", iName(i))).join("")}</div>` : "") +
+    (opt.name ? `<div class="un">${esc(uName(u))}</div>` : "") + "</div>";
+}
+const augIcon = (a, cls = "") => img("a", a, cls + " r-" + (D.augs[a]?.r || ""), aName(a));
+
+// 상황별 조합에 필요한 것: 영웅 증강 → 필요한 상징 → 프로가 S티어로 꼽은 핵심 증강
+function situKey(c) {
+  if (!c.situ) return null;
+  if (c.heroAug && D.augs[c.heroAug]) return { html: augIcon(c.heroAug), label: "영웅 증강 · " + aName(c.heroAug) };
+  if (c.emblems && c.emblems.length) return { html: img("i", c.emblems[0], "", iName(c.emblems[0])), label: iName(c.emblems[0]) + " 필요" };
+  for (const p of c.pro || []) {
+    const t = (p.tiers || [])[0];
+    if (!t || t.l !== "S") continue;
+    const a = (t.a || []).filter((x) => D.augs[x] && !x.includes("HeroAugment")).slice(0, 2);
+    if (a.length) return { html: a.map((x) => augIcon(x)).join(""), label: "핵심 증강 · " + a.map(aName).join(", ") };
+    break;
+  }
+  return { html: "", label: "상황별" };
+}
+
+// ---------- 불러오기 ----------
+async function load() {
+  try {
+    const r = await fetch(DATA_URL, { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    D = await r.json();
+  } catch (e) {
+    $("#info").textContent = "데이터를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.";
+    return;
+  }
+  const ranks = RANK_ORDER.filter((k) => D.meta.ranks && D.meta.ranks[k]);
+  let saved = ""; try { saved = localStorage.getItem("fw.rank") || ""; } catch (e) {}
+  rank = ranks.includes(saved) ? saved : D.meta.rank;
+  $("#rank").innerHTML = ranks.map((k) => `<option value="${k}"${k === rank ? " selected" : ""}>${RANK_KO[k]} · ${num(D.meta.ranks[k])}게임</option>`).join("");
+  $("#rank").onchange = (e) => { rank = e.target.value; save(); applyRank(); render(); };
+  for (const c of D.comps) {
+    c.base = [c.avg, c.pick, c.win, c.top4, c.n]; c.baseTier = c.tier;
+    c.search = [c.name, ...c.units.map(uName), ...c.traits.map((t) => tName(t[0])), ...(c.emblems || []).map(iName), c.heroAug ? aName(c.heroAug) : "",
+      ...Object.values(c.builds || {}).flatMap((b) => b.flatMap((x) => x.i.map(iName)))].join(" ");
+  }
+  applyRank();
+  window.addEventListener("hashchange", route);
+  route();
+}
+function applyRank() {
+  const isBase = rank === D.meta.rank;
+  for (const c of D.comps) {
+    const x = (!isBase && c.rk && c.rk[rank]) || c.base;
+    [c.avg, c.pick, c.win, c.top4, c.n] = x;
+    c.tier = isBase || !(c.rk && c.rk[rank]) ? c.baseTier : tierOf(c.avg);
+  }
+  const m = D.meta;
+  $("#info").innerHTML = `패치 ${esc(m.patch)} · 데이터 ${esc(m.date)} · <b>${RANK_KO[rank] || rank}</b> 최근 ${m.days}일 ${num(m.ranks[rank] || m.games)}게임 분석` +
+    (isBase ? "" : ` <span class="muted2">(조합 통계만 티어별, 나머지는 ${RANK_KO[m.rank]} 기준)</span>`);
+}
+
+// ---------- 주소(#) 로 화면 고르기 ----------
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const [v, id] = h.split("/");
+  view = ["comps", "collab", "units", "items", "augs", "rewards"].includes(v) ? v : "comps";
+  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.v === view));
+  render();
+  if (id) openDetail(view, id); else closeSheet(true);
+}
+function go(v, id) { location.hash = id ? `${v}/${encodeURIComponent(id)}` : v; }
+
+function render() {
+  if (!D) return;
+  const el = $("#view");
+  ({ comps: renderComps, collab: renderCollab, units: renderUnits, items: renderItems, augs: renderAugs, rewards: renderRewards })[view](el);
+}
+const chips = (list, cur, key) => list.map(([k, l]) => `<button class="chip${String(cur) === String(k) ? " on" : ""}" data-k="${key}" data-v="${esc(k)}">${esc(l)}</button>`).join("");
+function bindChips(el, after) {
+  el.querySelectorAll(".chip[data-k]").forEach((b) => b.onclick = () => {
+    const k = b.dataset.k; let v = b.dataset.v;
+    if (k === "situ") st.situ = !st.situ; else st[k] = typeof st[k] === "number" ? +v : v;
+    save(); after ? after() : render();
+  });
+}
+function bindSearch(el, key, rerender) {
+  const inp = el.querySelector("input[type=search]");
+  if (!inp) return;
+  inp.value = st[key];
+  inp.oninput = () => { st[key] = inp.value; rerender(); };
+}
+
+// ---------- 조합 ----------
+function renderComps(el) {
+  el.innerHTML = `<div class="filters">
+    <div class="grow"><input type="search" placeholder="유닛·특성·아이템·증강 이름 검색 (초성 OK, 예: ㅈㅅ)" aria-label="조합 검색"></div>
+    ${chips([["all", "전체"], ["reroll", "리롤"], ["fast", "빠른 레벨업"], ["std", "표준"]], st.type, "type")}
+    <span class="sep"></span>
+    <button class="chip${st.situ ? " on" : ""}" data-k="situ" title="특정 증강·상징이 나왔을 때 노릴 조합까지 보기">${st.situ ? "☑" : "☐"} 상황별 조합 포함</button>
+    <select id="sort" aria-label="정렬">${[["avg", "정렬: 평균 등수"], ["win", "정렬: 1등 확률"], ["top4", "정렬: 순방 확률"], ["pick", "정렬: 많이 쓰는 순"]].map(([k, l]) => `<option value="${k}"${st.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+  </div>
+  <p class="hint">조합을 누르면 배치·아이템·레벨업 시점·증강을 자세히 봅니다. 노란 아이콘은 그 조합을 노리려면 필요한 영웅 증강·상징·핵심 증강입니다.</p>
+  <div class="list" id="clist"></div>`;
+  bindChips(el);
+  $("#sort").onchange = (e) => { st.sort = e.target.value; save(); drawComps(); };
+  bindSearch(el, "q", drawComps);
+  drawComps();
+}
+function drawComps() {
+  const box = $("#clist"); if (!box) return;
+  let list = D.comps.filter((c) => {
+    if (!st.situ && c.situ) return false;
+    if (st.type === "reroll" && !(c.lvl || "").startsWith("lvl")) return false;
+    if (st.type === "fast" && !(c.lvl || "").startsWith("Fast")) return false;
+    if (st.type === "std" && c.lvl !== "Standard") return false;
+    return match(c.search, st.q);
+  });
+  const key = st.sort;
+  list.sort((a, b) => key === "avg" ? a.avg - b.avg : b[key] - a[key]);
+  if (!list.length) { box.innerHTML = `<div class="empty">조건에 맞는 조합이 없습니다.</div>`; return; }
+  box.innerHTML = list.map((c) => {
+    const k = situKey(c), stars = new Set(c.stars || []), [dk, dc] = diffKo(c.diff);
+    return `<div class="row" data-id="${c.id}" tabindex="0">
+      <div class="badge t-${c.tier}">${c.tier}</div>
+      <div class="nmcol"><div class="nm">${esc(c.name)}</div>
+        <div class="tags"><span class="tag ac">${lvlKo(c.lvl)}</span><span class="tag ${dc}">${dk}</span>${k ? `<span class="key" title="${esc(k.label)}">${k.html}${esc(k.label.length > 16 ? k.label.split(" · ")[0] : k.label)}</span>` : ""}</div></div>
+      <div class="units">${c.units.map((u) => unitHtml(u, { star: stars.has(u), items: (c.builds[u] || [])[0]?.i || [] })).join("")}</div>
+      <div class="stats"><div class="avg ${avgCls(c.avg)}">${f2(c.avg)}</div><div class="sub">순방 ${pct(c.top4, 0)} · 1등 ${pct(c.win)}</div><div class="sub">픽 ${pct(c.pick, 2)} · ${num(c.n)}판</div></div>
+    </div>`;
+  }).join("");
+  box.querySelectorAll(".row").forEach((r) => { r.onclick = () => go("comps", r.dataset.id); r.onkeydown = (e) => { if (e.key === "Enter") go("comps", r.dataset.id); }; });
+}
+
+// 배치판 (앱과 같은 4줄 × 7칸 육각형)
+function boardSvg(units, pos, stars) {
+  const W = 750, hw = W / 7.5, hh = hw * 1.1547, H = hh + 3 * hh * 0.75 + 16;
+  const at = {};
+  for (const u of units) for (const cl of (pos && pos[u]) || []) if (!(cl in at)) { at[cl] = u; break; }
+  const costCol = ["#6b707a", "#8a8f98", "#16a87e", "#2f7fd0", "#b43fd0", "#f0a92e", "#6b707a", "#ff6ad5"];
+  let defs = "", body = "";
+  for (let y = 0; y < 28; y++) {
+    const b = Math.floor(y / 7), col = y % 7;
+    const cx = hw / 2 + col * hw + (b % 2) * hw / 2, cy = 8 + hh / 2 + b * hh * 0.75;
+    const rw = hw / 2 - 2, rh = hh / 2 - 2;
+    const pts = [[cx, cy - rh], [cx + rw, cy - rh / 2], [cx + rw, cy + rh / 2], [cx, cy + rh], [cx - rw, cy + rh / 2], [cx - rw, cy - rh / 2]].map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
+    const u = at[28 - (b * 7 + 6 - (y % 7))];
+    if (!u) { body += `<polygon points="${pts}" fill="var(--bg3)"/>`; continue; }
+    defs += `<clipPath id="h${y}"><polygon points="${pts}"/></clipPath>`;
+    body += `<g><title>${esc(uName(u))}</title><polygon points="${pts}" fill="var(--bg3)"/><image href="${icon("u", u)}" x="${(cx - rh).toFixed(1)}" y="${(cy - rh).toFixed(1)}" width="${(2 * rh).toFixed(1)}" height="${(2 * rh).toFixed(1)}" clip-path="url(#h${y})" preserveAspectRatio="xMidYMid slice"/>` +
+      `<polygon points="${pts}" fill="none" stroke="${costCol[uCost(u)] || "#6b707a"}" stroke-width="4"/>` +
+      (stars.has(u) ? `<text x="${cx.toFixed(1)}" y="${(cy - rh + 16).toFixed(1)}" text-anchor="middle" font-size="18" fill="var(--star)" stroke="#000" stroke-width=".6">★★★</text>` : "") + `</g>`;
+  }
+  return `<svg class="board" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="추천 배치"><defs>${defs}</defs>${body}</svg>`;
+}
+
+function compDetail(c) {
+  const stars = new Set(c.stars || []), [dk, dc] = diffKo(c.diff), k = situKey(c);
+  const tabs = [["over", "개요"], ["lv", "레벨별 구성"], ["item", "아이템 · 증강"], ["stat", "특성 · 통계"], ["ctr", "카운터"]];
+  if (!tabs.some((t) => t[0] === st.dtab)) st.dtab = "over";
+  const head = `<div class="dhead"><div class="badge t-${c.tier}">${c.tier}</div><div><h2>${esc(c.name)}</h2>
+      <div class="tags"><span class="tag ac">${lvlKo(c.lvl)}</span><span class="tag ${dc}">${dk}</span>${k ? `<span class="key">${k.html}${esc(k.label)}</span>` : ""}</div></div></div>
+    <div class="kpis"><div class="kpi"><b class="${avgCls(c.avg)}">${f2(c.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(c.top4)}</b><span>순방(4등 안)</span></div>
+      <div class="kpi"><b>${pct(c.win)}</b><span>1등</span></div><div class="kpi"><b>${pct(c.pick, 2)}</b><span>픽률</span></div><div class="kpi"><b>${num(c.n)}</b><span>분석한 게임 (${RANK_KO[rank] || rank})</span></div></div>
+    <div class="dtabs">${tabs.map(([t, l]) => `<button data-t="${t}" class="${st.dtab === t ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  let body = "";
+  if (st.dtab === "over") {
+    const carry = Object.keys(c.builds || {});
+    body = `<div class="sec"><h3>추천 배치 <small>마우스를 올리면 이름</small></h3>${boardSvg(c.units, c.pos, stars)}
+      ${c.code ? `<div class="code"><input readonly value="${esc(c.code)}" aria-label="팀 코드"><button class="btn sm" id="copyCode">팀 코드 복사</button></div><p class="muted2" style="font-size:.82rem;margin:6px 0 0">게임의 팀 빌더에서 코드를 붙여 넣으면 이 조합이 그대로 들어갑니다.</p>` : ""}</div>
+      <div class="sec"><h3>유닛별 추천 아이템 <small>많이 쓴 빌드 · 평균 등수</small></h3><table class="t"><tbody>
+      ${carry.map((u) => `<tr><td style="width:56px">${unitHtml(u, { star: stars.has(u) })}</td><td><b>${esc(uName(u))}</b></td><td>${(c.builds[u] || []).map((b) => `<div class="inline" style="margin:2px 10px 2px 0">${b.i.map((i) => img("i", i, "ic", iName(i))).join("")}<span class="${avgCls(b.avg)}" style="font-weight:700">${f2(b.avg)}</span><span class="muted2" style="font-size:.8rem">${num(b.n)}</span></div>`).join("")}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${c.levelUp && c.levelUp.length ? `<div class="sec"><h3>레벨업 시점 <small>이 조합을 잘 한 판들의 평균</small></h3><div class="lvlups">${c.levelUp.filter((x) => x.at && x.at !== "-").map((x) => `<div><b>${x.at}</b><span>${x.lv}레벨</span></div>`).join("")}</div></div>` : ""}`;
+  } else if (st.dtab === "lv") {
+    const opt = c.options || {}, early = c.early || {};
+    body = Object.keys(opt).sort((a, b) => a - b).map((lv) => `<div class="sec"><h3>${lv}레벨 구성 <small>평균 등수 · 게임 수</small></h3><table class="t"><tbody>${opt[lv].slice(0, 4).map((o) => `<tr><td><div class="units">${o.u.map((i) => D.uL[i]).filter(Boolean).map((u) => unitHtml(u, { star: stars.has(u) })).join("")}</div>${(o.e || []).length ? `<div class="muted2" style="font-size:.8rem;margin-top:4px">상징: ${o.e.map((i) => tName(D.tL[i])).join(", ")}</div>` : ""}</td><td class="n"><b class="${avgCls(o.avg)}">${f2(o.avg)}</b><br><span class="muted2">${num(o.n)}</span></td></tr>`).join("")}</tbody></table></div>`).join("") +
+      Object.keys(early).sort((a, b) => a - b).map((lv) => `<div class="sec"><h3>초반 ${lv}레벨 <small>라운드 승률 · 최종 평균 등수</small></h3><table class="t"><tbody>${early[lv].slice(0, 4).map((o) => `<tr><td><div class="units">${o.u.map((u) => unitHtml(u)).join("")}</div></td><td class="n"><b>${pct(o.win, 0)}</b><br><span class="muted2">${f2(o.avg)} · ${num(o.n)}</span></td></tr>`).join("")}</tbody></table></div>`).join("") || `<div class="empty">레벨별 자료가 없습니다.</div>`;
+  } else if (st.dtab === "item") {
+    body = `${(c.embl || []).length ? `<div class="sec"><h3>추천 상징 <small>낀 판의 평균 등수 · 누구에게</small></h3><table class="t"><tbody>${c.embl.slice(0, 8).map((e) => `<tr><td>${img("i", e.i, "ic", iName(e.i))} <b>${esc(tName(e.t))}</b></td><td>${(e.u || []).slice(0, 3).map((x) => `<span class="inline" style="margin-right:8px">${img("u", x.u, "ic s", uName(x.u))}${esc(uName(x.u))}</span>`).join("")}</td><td class="n"><b class="${avgCls(e.avg)}">${f2(e.avg)}</b><br><span class="muted2">${pct(e.p, 0)}</span></td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="cols"><div class="sec"><h3>많이 쓰는 아이템</h3><table class="t"><tbody>${(c.topItems || []).slice(0, 12).map((x) => `<tr><td>${img("i", x.i, "ic", iName(x.i))} ${esc(iName(x.i))}</td><td class="n">${x.p.toFixed(2)}개</td><td class="n ${avgCls(x.avg)}">${f2(x.avg)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="sec"><h3>공동 선택 우선순위 <small>재료 아이템</small></h3><table class="t"><tbody>${(c.carousel || []).slice(0, 9).map((x, i) => `<tr><td>${i + 1}. ${img("i", x.i, "ic", iName(x.i))} ${esc(iName(x.i))}</td><td class="n">${x.p.toFixed(2)}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="sec"><h3>프로 증강 · 팁</h3>${(c.pro || []).length ? c.pro.map((p) => `<div class="pro"><b>${esc(p.title)}</b> <span class="by">${esc(p.by || "")}</span>${(p.tiers || []).map((t) => `<div class="tierline"><span class="tl t-${esc(t.l)}">${esc(t.l)}</span>${t.a.map((a) => `<span class="inline">${augIcon(a, "ic")}${esc(aName(a))}</span>`).join("")}</div>`).join("")}${p.notes ? `<pre>${esc(p.notes)}</pre>` : ""}</div>`).join("") : `<div class="muted2">등록된 프로 공략이 없습니다.</div>`}</div>`;
+  } else if (st.dtab === "stat") {
+    const fl = c.finalLevels || [], maxP = Math.max(0.01, ...fl.map((x) => x.pct));
+    body = `<div class="cols"><div class="sec"><h3>유닛 사용률 <small>평균 등수</small></h3><table class="t"><tbody>${(c.unitStats || []).slice(0, 12).map((x) => `<tr><td><span class="inline">${img("u", x.u, "ic cost" + uCost(x.u), uName(x.u))}${esc(uName(x.u))}</span></td><td class="n">${pct(x.p, 0)}</td><td class="n ${avgCls(x.avg)}">${f2(x.avg)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="sec"><h3>대체 유닛 <small>넣었을 때 평균 등수</small></h3><table class="t"><tbody>${(c.alts || []).slice(0, 10).map((x) => `<tr><td><span class="inline">${img("u", x.u, "ic cost" + uCost(x.u), uName(x.u))}${esc(uName(x.u))}</span></td><td class="n">${pct(x.p, 0)}</td><td class="n ${avgCls(x.avg)}">${f2(x.avg)}</td></tr>`).join("") || `<tr><td class="muted2">없음</td></tr>`}</tbody></table></div></div>
+      <div class="sec"><h3>최종 레벨 <small>분포 · 평균 등수</small></h3><div class="bars">${fl.filter((x) => x.pct > 0.003).map((x) => `<div class="barrow"><span>${x.lv}레벨</span><div class="track"><div class="fill" style="width:${(x.pct / maxP * 100).toFixed(0)}%"></div></div><span class="n">${pct(x.pct, 0)} · <b class="${avgCls(x.avg)}">${f2(x.avg)}</b></span></div>`).join("")}</div></div>
+      <div class="sec"><h3>특성 단계별 평균 등수</h3><table class="t"><tbody>${(c.traitStats || []).map((t) => `<tr><td><span class="inline">${img("t", t.t, "ic s", tName(t.t))}<b>${esc(tName(t.t))}</b></span></td><td>${[...t.lv].sort((a, b) => a.l - b.l).map((l) => `<span class="tag" style="margin:2px 4px 2px 0">${D.traits[t.t]?.bp?.[l.l - 1] ?? l.l} → <b class="${avgCls(l.avg)}">${f2(l.avg)}</b></span>`).join("")}</td></tr>`).join("")}</tbody></table></div>`;
+  } else {
+    body = `<div class="sec"><h3>상대하기 힘든 조합 <small>같은 판에 있으면 등수가 떨어지는 정도</small></h3><table class="t"><tbody>${(c.counters || []).map((x) => { const o = D.comps.find((z) => z.id === x.id); return o ? `<tr class="click" data-go="${o.id}"><td><span class="badge t-${o.tier}" style="display:inline-grid;width:26px;height:26px;font-size:.8rem">${o.tier}</span> <b>${esc(o.name)}</b></td><td><div class="units">${o.units.slice(0, 6).map((u) => img("u", u, "ic cost" + uCost(u), uName(u))).join("")}</div></td><td class="n">+${x.d.toFixed(2)}</td></tr>` : ""; }).join("") || `<tr><td class="muted2">자료 없음</td></tr>`}</tbody></table></div>`;
+  }
+  return head + body;
+}
+
+// ---------- 유닛 ----------
+function renderUnits(el) {
+  el.innerHTML = `<div class="filters"><div class="grow"><input type="search" placeholder="챔피언 이름 검색 (초성 OK)" aria-label="유닛 검색"></div>${chips([[0, "전체"], [1, "1코"], [2, "2코"], [3, "3코"], [4, "4코"], [5, "5코"], [7, "7코"]], st.unitCost, "unitCost")}</div><p class="hint">챔피언을 누르면 추천 아이템과 그 챔피언이 들어가는 조합을 봅니다.</p><div id="ulist"></div>`;
+  bindChips(el); bindSearch(el, "unitQ", drawUnits); drawUnits();
+}
+function drawUnits() {
+  const box = $("#ulist"); if (!box) return;
+  const us = Object.keys(D.units).filter((u) => D.unitInfo[u] && (!st.unitCost || uCost(u) === st.unitCost) && match(uName(u), st.unitQ));
+  const costs = [...new Set(us.map(uCost))].sort((a, b) => a - b);
+  box.innerHTML = costs.map((c) => { const g = us.filter((u) => uCost(u) === c).sort((a, b) => D.unitInfo[a].avg - D.unitInfo[b].avg); return `<div class="group"><span class="tag cost${c}" style="border:2px solid">${c}코스트</span><span class="cnt">${g.length}명 · 평균 등수 좋은 순</span></div><div class="grid">${g.map((u) => { const i = D.unitInfo[u]; return `<div class="card click" data-u="${u}">${img("u", u, "pic cost" + c, uName(u))}<div class="tx"><b>${esc(uName(u))}</b><p><span class="${avgCls(i.avg)}" style="font-weight:700">${f2(i.avg)}</span> · 픽 ${pct(i.pick, 0)}</p><div style="margin-top:3px">${(i.items || []).slice(0, 4).map((x) => img("i", x, "ic s", iName(x))).join("")}</div></div></div>`; }).join("")}</div>`; }).join("") || `<div class="empty">검색 결과가 없습니다.</div>`;
+  box.querySelectorAll("[data-u]").forEach((x) => x.onclick = () => go("units", x.dataset.u));
+}
+function unitDetail(u) {
+  const i = D.unitInfo[u] || {}, du = D.units[u] || {}, ul = (D.unlocks || []).find((x) => x.u === u);
+  const comps = D.comps.filter((c) => c.units.includes(u)).sort((a, b) => a.avg - b.avg).slice(0, 10);
+  return `<div class="dhead">${img("u", u, "pic cost" + du.c, uName(u)).replace('class="pic', 'style="width:64px;height:64px;border-radius:12px;border:3px solid" class="pic')}<div><h2>${esc(uName(u))}</h2><div class="tags"><span class="tag">${du.c}코스트</span>${(du.t || []).map((t) => `<span class="tag">${img("t", t, "ic s", tName(t))} ${esc(tName(t))}</span>`).join("")}</div></div></div>
+    <div class="kpis"><div class="kpi"><b class="${avgCls(i.avg)}">${f2(i.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(i.pick, 0)}</b><span>게임당 사용</span></div><div class="kpi"><b>${num(i.n)}</b><span>사용된 수</span></div></div>
+    ${ul ? `<div class="sec"><h3>해금 조건</h3>${esc(ul.c)}${ul.lv ? ` <span class="tag med">${ul.lv}레벨부터</span>` : ""}</div>` : ""}
+    <div class="sec"><h3>추천 아이템 <small>많이 쓰는 순</small></h3>${(i.items || []).map((x) => `<span class="inline" style="margin:3px 12px 3px 0">${img("i", x, "ic", iName(x))}${esc(iName(x))}</span>`).join("")}</div>
+    <div class="sec"><h3>3아이템 빌드 <small>평균 등수 · 게임 수</small></h3><table class="t"><tbody>${(i.builds || []).slice(0, 10).map((b) => `<tr><td>${b.i.map((x) => img("i", x, "ic", iName(x))).join(" ")} <span class="muted2" style="font-size:.82rem">${b.i.map(iName).join(", ")}</span></td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n muted2">${num(b.n)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="sec"><h3>이 챔피언이 들어가는 조합</h3><table class="t"><tbody>${comps.map((c) => `<tr class="click" data-go="${c.id}"><td><span class="badge t-${c.tier}" style="display:inline-grid;width:26px;height:26px;font-size:.8rem">${c.tier}</span> <b>${esc(c.name)}</b></td><td class="n ${avgCls(c.avg)}"><b>${f2(c.avg)}</b></td><td class="n muted2">${pct(c.pick, 2)}</td></tr>`).join("") || `<tr><td class="muted2">없음</td></tr>`}</tbody></table></div>`;
+}
+
+// ---------- 아이템 ----------
+function renderItems(el) {
+  el.innerHTML = `<div class="filters"><div class="grow"><input type="search" placeholder="아이템 이름 검색 (초성 OK)" aria-label="아이템 검색"></div>${chips(CAT_KO, st.itemCat, "itemCat")}</div><p class="hint">티어는 평균 등수 기준입니다. 아이템을 누르면 많이 쓰는 챔피언과 조합을 봅니다.</p><div id="ilist"></div>`;
+  bindChips(el); bindSearch(el, "itemQ", drawItems); drawItems();
+}
+function drawItems() {
+  const box = $("#ilist"); if (!box) return;
+  const list = (D.itemTier || []).filter((x) => (st.itemCat === "all" || x.c === st.itemCat) && match(iName(x.i), st.itemQ));
+  box.innerHTML = list.length ? `<div class="sec" style="padding:4px 8px;overflow-x:auto"><table class="t"><thead><tr><th>티어</th><th>아이템</th><th class="n">평균 등수</th><th class="n">순방</th><th class="n">1등</th><th class="n">게임당</th><th>많이 쓰는 챔피언</th></tr></thead><tbody>${list.map((x) => `<tr class="click" data-i="${x.i}"><td><span class="tl t-${x.t}">${x.t}</span></td><td><span class="inline">${img("i", x.i, "ic", iName(x.i))}<b>${esc(iName(x.i))}</b></span></td><td class="n ${avgCls(x.avg)}"><b>${f2(x.avg)}</b></td><td class="n">${pct(x.top4, 0)}</td><td class="n">${pct(x.win)}</td><td class="n muted2">${x.f < 0.01 ? (x.f * 100).toFixed(2) : (x.f * 100).toFixed(1)}%</td><td>${(x.u || []).slice(0, 5).map((u) => img("u", u, "ic s cost" + uCost(u), uName(u))).join(" ")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">검색 결과가 없습니다.</div>`;
+  box.querySelectorAll("[data-i]").forEach((x) => x.onclick = () => go("items", x.dataset.i));
+}
+function itemDetail(i) {
+  const t = (D.itemTier || []).find((x) => x.i === i) || {}, it = D.items[i] || {};
+  const comps = D.comps.filter((c) => Object.values(c.builds || {}).some((b) => b.some((x) => x.i.includes(i)))).sort((a, b) => a.avg - b.avg).slice(0, 10);
+  const users = Object.keys(D.unitInfo).filter((u) => (D.unitInfo[u].items || []).includes(i)).sort((a, b) => D.unitInfo[a].items.indexOf(i) - D.unitInfo[b].items.indexOf(i)).slice(0, 12);
+  return `<div class="dhead">${img("i", i, "ic l", iName(i))}<div><h2>${esc(iName(i))}</h2><div class="tags">${t.t ? `<span class="tl t-${t.t}">${t.t}</span>` : ""}${(it.cp || []).length ? `<span class="tag">재료: ${it.cp.map((x) => img("i", x, "ic s", iName(x)) + " " + esc(iName(x))).join(" + ")}</span>` : ""}</div></div></div>
+    ${t.avg ? `<div class="kpis"><div class="kpi"><b class="${avgCls(t.avg)}">${f2(t.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(t.top4)}</b><span>순방</span></div><div class="kpi"><b>${pct(t.win)}</b><span>1등</span></div><div class="kpi"><b>${num(t.n)}</b><span>사용된 수</span></div></div>` : ""}
+    <div class="sec"><h3>이 아이템을 잘 쓰는 챔피언</h3><div class="units">${users.map((u) => unitHtml(u, { name: true })).join("") || '<span class="muted2">자료 없음</span>'}</div></div>
+    <div class="sec"><h3>이 아이템이 추천 빌드에 있는 조합</h3><table class="t"><tbody>${comps.map((c) => `<tr class="click" data-go="${c.id}"><td><span class="badge t-${c.tier}" style="display:inline-grid;width:26px;height:26px;font-size:.8rem">${c.tier}</span> <b>${esc(c.name)}</b></td><td class="n ${avgCls(c.avg)}"><b>${f2(c.avg)}</b></td></tr>`).join("") || `<tr><td class="muted2">없음</td></tr>`}</tbody></table></div>`;
+}
+
+// ---------- 증강 (티어만, 승률은 보여 주지 않음) ----------
+function renderAugs(el) {
+  el.innerHTML = `<div class="filters"><div class="grow"><input type="search" placeholder="증강 이름 검색 (초성 OK)" aria-label="증강 검색"></div>${chips([["all", "전체"], ["silver", "실버"], ["gold", "골드"], ["prismatic", "프리즘"]], st.augR, "augR")}<span class="sep"></span>${chips([["all", "모든 종류"], ...Object.entries(GRP_KO)], st.augG, "augG")}</div><p class="hint">티어와 주로 나오는 라운드만 보여 줍니다.</p><div id="alist"></div>`;
+  bindChips(el); bindSearch(el, "augQ", drawAugs); drawAugs();
+}
+function drawAugs() {
+  const box = $("#alist"); if (!box) return;
+  const list = (D.augTier || []).filter((x) => (st.augR === "all" || x.r === st.augR) && (st.augG === "all" || (x.g || []).includes(st.augG)) && match(aName(x.a), st.augQ));
+  box.innerHTML = ["S", "A", "B", "C", "D"].map((t) => { const g = list.filter((x) => x.t === t); return g.length ? `<div class="tierrow"><span class="tl t-${t}">${t}</span><div class="augs">${g.map((x) => `<div class="aug" title="${esc(D.augs[x.a]?.d || "")}">${augIcon(x.a)}<div><b>${esc(aName(x.a))}</b><span>${RAR_KO[x.r] || ""}${(x.rd || []).length ? " · " + x.rd.join(", ") : ""}</span></div></div>`).join("")}</div></div>` : ""; }).join("") || `<div class="empty">검색 결과가 없습니다.</div>`;
+}
+
+// ---------- 콜라보 ----------
+function renderCollab(el) {
+  el.innerHTML = `<p class="hint">콜라보 챔피언 묶음별 성적입니다. 누르면 함께 쓰는 챔피언과 단계별 성적을 봅니다.</p><div class="list" id="colist"></div>`;
+  const box = $("#colist");
+  box.innerHTML = (D.collab || []).map((x, n) => `<div class="row" data-n="${n}" style="grid-template-columns:40px 1fr 150px"><div class="badge t-${x.tier}">${x.tier}</div><div class="units">${x.u.map((u) => unitHtml(u, { name: true })).join("")}</div><div class="stats"><div class="avg ${avgCls(x.avg)}">${f2(x.avg)}</div><div class="sub">픽 ${pct(x.f, 1)} · ${num(x.n)}판</div></div></div>`).join("") || `<div class="empty">콜라보 자료가 없습니다.</div>`;
+  box.querySelectorAll("[data-n]").forEach((r) => r.onclick = () => go("collab", r.dataset.n));
+}
+function collabDetail(n) {
+  const x = (D.collab || [])[+n]; if (!x) return "";
+  return `<div class="dhead"><div class="badge t-${x.tier}">${x.tier}</div><div><h2>콜라보 ${x.u.map(uName).join(" · ")}</h2></div></div>
+    <div class="kpis"><div class="kpi"><b class="${avgCls(x.avg)}">${f2(x.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(x.f)}</b><span>픽률</span></div><div class="kpi"><b>${num(x.n)}</b><span>게임</span></div></div>
+    <div class="sec"><h3>모인 수별 성적</h3><table class="t"><thead><tr><th>모인 수</th><th class="n">평균</th><th class="n">순방</th><th class="n">1등</th><th class="n">비율</th></tr></thead><tbody>${(x.bp || []).map((b) => `<tr><td>${b.m}명</td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n">${pct(b.top4, 0)}</td><td class="n">${pct(b.win)}</td><td class="n muted2">${pct(b.f)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="sec"><h3>함께 쓰는 챔피언 <small>사용률 · 평균 등수</small></h3><table class="t"><tbody>${(x.play || []).map((p) => `<tr><td><span class="inline">${img("u", p.u, "ic cost" + uCost(p.u), uName(p.u))}${esc(uName(p.u))}${p.c ? ' <span class="tag ac">콜라보</span>' : ""}</span></td><td class="n">${pct(p.f, 0)}</td><td class="n ${avgCls(p.avg)}">${f2(p.avg)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+// ---------- 보상표 ----------
+function renderRewards(el) {
+  const ul = D.unlocks || [], en = D.encounters || [];
+  el.innerHTML = `<div class="filters">${chips([["unlock", `챔피언 해금 조건 ${ul.length}`], ["enc", `조우자 ${en.length}`]], st.rw, "rw")}</div><div id="rlist"></div>`;
+  bindChips(el);
+  const box = $("#rlist");
+  if (st.rw === "enc") {
+    box.innerHTML = en.length ? `<p class="hint">게임 시작 때 나오는 조우자 효과입니다.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${en.map((e) => `<div class="card"><div class="tx"><b>${esc(e.n)}</b><p>${esc(e.d)}</p></div></div>`).join("")}</div>` : `<div class="empty">조우자 자료는 다음 데이터 갱신(자정) 뒤에 나옵니다.</div>`;
+    return;
+  }
+  if (!ul.length) { box.innerHTML = `<div class="empty">해금 조건 자료는 다음 데이터 갱신(자정) 뒤에 나옵니다.</div>`; return; }
+  const costs = [...new Set(ul.map((x) => uCost(x.u)))].sort((a, b) => a - b);
+  box.innerHTML = `<p class="hint">조건을 채우면 다음 상점에 그 챔피언이 확정으로 나옵니다.</p>` + costs.map((c) => { const g = ul.filter((x) => uCost(x.u) === c); return `<div class="group"><span class="tag cost${c}" style="border:2px solid">${c}코스트</span><span class="cnt">${g.length}명</span></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">${g.map((x) => `<div class="card click" data-u="${x.u}">${img("u", x.u, "pic cost" + c, uName(x.u))}<div class="tx"><b>${esc(uName(x.u))}${x.lv ? ` <span class="tag med">${x.lv}레벨부터</span>` : ""}</b><p>${esc(x.c)}</p></div></div>`).join("")}</div>`; }).join("");
+  box.querySelectorAll("[data-u]").forEach((x) => x.onclick = () => go("units", x.dataset.u));
+}
+
+// ---------- 상세 시트 ----------
+let sheetFor = "";
+function openDetail(v, id) {
+  let html = "";
+  if (v === "comps") { const c = D.comps.find((x) => x.id === id); if (c) html = compDetail(c); }
+  else if (v === "units") html = D.units[id] ? unitDetail(id) : "";
+  else if (v === "items") html = D.items[id] ? itemDetail(id) : "";
+  else if (v === "collab") html = collabDetail(id);
+  if (!html) { closeSheet(true); return; }
+  const fresh = sheetFor !== v + "/" + id;
+  sheetFor = v + "/" + id;
+  $("#sheetBody").innerHTML = html;
+  $("#sheet").hidden = false;
+  document.body.style.overflow = "hidden";
+  if (fresh) $(".sheetbox").scrollTop = 0;
+  $("#sheetBody").querySelectorAll(".dtabs button").forEach((b) => b.onclick = () => { st.dtab = b.dataset.t; save(); openDetail(v, id); });
+  $("#sheetBody").querySelectorAll("[data-go]").forEach((r) => r.onclick = () => { st.dtab = "over"; go("comps", r.dataset.go); });
+  const cp = $("#copyCode");
+  if (cp) cp.onclick = async () => { const inp = cp.previousElementSibling; try { await navigator.clipboard.writeText(inp.value); } catch (e) { inp.select(); document.execCommand("copy"); } toast("팀 코드를 복사했습니다"); };
+}
+function closeSheet(silent) {
+  $("#sheet").hidden = true; document.body.style.overflow = ""; sheetFor = "";
+  if (!silent) { const v = location.hash.slice(1).split("/")[0] || "comps"; history.pushState(null, "", "#" + v); route(); }
+}
+$("#sheetClose").onclick = () => closeSheet();
+$("#sheet").onclick = (e) => { if (e.target.id === "sheet") closeSheet(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
+$("#theme").onclick = () => { const l = document.documentElement.classList.toggle("light"); try { localStorage.setItem("fw.theme", l ? "light" : "dark"); } catch (e) {} };
+
+load();

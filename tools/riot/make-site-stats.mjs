@@ -30,7 +30,7 @@ const html = `<!DOCTYPE html>
 <body>
 <header class="top"><div class="wrap">
   <img src="img/icon.png" alt=""><span class="name">FreeWorld TFT</span>
-  <nav><a href="./">소개</a><a class="on" href="stats.html">통계</a><a href="terms.html">이용약관</a><a href="privacy.html">개인정보</a></nav>
+  <nav><a href="./">소개</a><a href="meta.html">통계</a><a class="on" href="stats.html">Riot 시제품</a><a href="terms.html">이용약관</a><a href="privacy.html">개인정보</a></nav>
 </div></header>
 
 <main class="wrap" style="padding-top:36px">

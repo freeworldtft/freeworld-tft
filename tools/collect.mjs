@@ -496,6 +496,14 @@ async function main() {
 
   // ---------- 사전 출력 ----------
   console.log("\n[3/5] 사전 정리 중");
+  // ---------- 보상표: 해금 조건 · 조우자 (게임 데이터 그대로) ----------
+  const plain = (t) => String(t || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  const unlocks = (lookup.units || [])
+    .filter((u) => u.unlock && u.unlock.manual_conditions && unitBy[u.apiName] && unitBy[u.apiName].cost)
+    .map((u) => ({ u: U(u.apiName), c: plain(u.unlock.manual_conditions), lv: u.unlock.levelRequired || 0 }))
+    .sort((x, y) => (unitBy[x.u].cost - unitBy[y.u].cost) || unitBy[x.u].name.localeCompare(unitBy[y.u].name, "ko"));
+  const encounters = (lookup.encounters || []).filter((e) => e.name).map((e) => ({ n: plain(e.name), d: plain(e.desc || e.postSpawnDesc) }));
+
   const unitsOut = {};
   for (const a of usedUnits) {
     const u = unitBy[a];
@@ -526,7 +534,7 @@ async function main() {
   })();
   const out = {
     meta: { date, set, patch: String(patchName || ""), games: totalGames, days: +DAYS, rank: RANK_LABEL, ranks: Object.fromEntries([[RANK_LABEL, totalGames], ...Object.entries(rankStats).map(([r, v]) => [r, v.tg])]), updated: compsData.updated },
-    units: unitsOut, traits: traitsOut, items: itemsOut, augs: augsOut, uL, tL, comps, collab: collabOut, itemTier: itemTierOut, augTier: augTierOut, unitInfo,
+    units: unitsOut, traits: traitsOut, items: itemsOut, augs: augsOut, uL, tL, comps, collab: collabOut, itemTier: itemTierOut, augTier: augTierOut, unitInfo, unlocks, encounters,
   };
   fs.writeFileSync(TR_FILE, JSON.stringify(trCache, null, 1));
   fs.mkdirSync(ASSETS, { recursive: true });

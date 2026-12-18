@@ -420,7 +420,7 @@ final class Panel {
         LinearLayout seg = Ui.row(ctx);
         seg.setBackground(Ui.round(Ui.BG2, 10));
         seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
-        String[][] ms = {{"meta", "조합"}, {"collab", "콜라보"}, {"units", "유닛"}, {"items", "아이템"}, {"augs", "증강"}};
+        String[][] ms = {{"meta", "조합"}, {"collab", "콜라보"}, {"units", "유닛"}, {"items", "아이템"}, {"augs", "증강"}, {"rewards", "보상표"}};
         for (String[] m : ms) {
             boolean on = m[0].equals(Prefs.mode);
             TextView t = Ui.line(ctx, m[1], 12.5f, on ? Ui.TX : Ui.TX2, on);
@@ -488,6 +488,7 @@ final class Panel {
         if ("items".equals(Prefs.mode)) { renderItemTiers(v); return; }
         if ("units".equals(Prefs.mode)) { renderUnits(v); return; }
         if ("augs".equals(Prefs.mode)) { renderAugTiers(v); return; }
+        if ("rewards".equals(Prefs.mode)) { renderRewards(v); return; }
 
         // 검색창
         LinearLayout sb = Ui.row(ctx);
@@ -839,7 +840,9 @@ final class Panel {
                 LinearLayout nameCol = Ui.col(ctx);
                 nameCol.setPadding(Ui.dp(8), 0, Ui.dp(6), 0);
                 h.name = Ui.line(ctx, "", 13, Ui.TX, true);
-                nameCol.addView(h.name);
+                h.nameRow = Ui.row(ctx); h.nameRow.setGravity(Gravity.CENTER_VERTICAL);
+                h.nameRow.addView(h.name);
+                nameCol.addView(h.nameRow);
                 h.tags = Ui.row(ctx);
                 h.tags.setPadding(0, Ui.dp(3), 0, 0);
                 nameCol.addView(h.tags);
@@ -872,7 +875,9 @@ final class Panel {
                 LinearLayout nameCol = Ui.col(ctx);
                 nameCol.setPadding(Ui.dp(9), 0, Ui.dp(6), 0);
                 h.name = Ui.line(ctx, "", 15, Ui.TX, true);
-                nameCol.addView(h.name);
+                h.nameRow = Ui.row(ctx); h.nameRow.setGravity(Gravity.CENTER_VERTICAL);
+                h.nameRow.addView(h.name);
+                nameCol.addView(h.nameRow);
                 h.tags = Ui.row(ctx);
                 h.tags.setPadding(0, Ui.dp(4), 0, 0);
                 nameCol.addView(h.tags);
@@ -906,7 +911,10 @@ final class Panel {
             if (pinned) h.tags.addView(Ui.tag(ctx, "📌 고정", Ui.AC), Ui.margins(Ui.lp(-2, -2), 0, 0, 4, 0));
             h.tags.addView(Ui.tag(ctx, Ui.levelling(c.lvl), Ui.AC), Ui.margins(Ui.lp(-2, -2), 0, 0, 4, 0));
             h.tags.addView(Ui.tag(ctx, Ui.diff(c.diff), Ui.diffColor(c.diff)), Ui.margins(Ui.lp(-2, -2), 0, 0, 4, 0));
-            if (c.situ && !wideRow) h.tags.addView(Ui.tag(ctx, "상황별", Ui.TX2));
+            while (h.nameRow.getChildCount() > 1) h.nameRow.removeViewAt(0); // 이름은 늘 마지막
+            View key = c.situ ? situKey(c, 18, false) : null;
+            if (key != null) h.nameRow.addView(key, 0, Ui.margins(Ui.lp(-2, -2), 0, 0, 5, 0));
+            else if (c.situ && !wideRow) h.tags.addView(Ui.tag(ctx, "상황별", Ui.TX2));
             h.units.es.clear();
             Set<String> stars = starSet(c), hl = chipUnits();
             for (String u : c.units) h.units.es.add(Widgets.unitEntry(data, u, stars, c, hl));
@@ -919,7 +927,52 @@ final class Panel {
         }
     }
 
-    private static final class Holder { TextView badge, name, avg, stat; LinearLayout tags; Widgets.IconRow units; }
+    /**
+     * 상황별 조합에 필요한 것을 아이콘으로: 영웅 증강 → 필요한 상징 → 프로가 S티어로 꼽은 핵심 증강(최대 2개)
+     * 영웅 증강·상징은 데이터에 표시된 조건, 핵심 증강은 프로 증강 티어표 기준
+     */
+    private View situKey(Data.Comp c, float icon, boolean withLabel) {
+        List<Widgets.IconRow.E> es = new ArrayList<>();
+        String label = null;
+        if (c.heroAug != null && data.augs.get(c.heroAug) != null) {
+            Data.Aug a = data.augs.get(c.heroAug);
+            Widgets.IconRow.E e = new Widgets.IconRow.E(); e.b = augIcon(c.heroAug); e.border = rarityColor(a.rarity); es.add(e);
+            label = "영웅 · " + a.name;
+        } else if (c.emblems != null && c.emblems.length > 0) {
+            es.add(Widgets.itemEntry(data, c.emblems[0], null));
+            label = itemName(c.emblems[0]) + " 필요";
+        } else {
+            for (Data.Pro p : c.pro) {
+                if (p.tierLabel.length == 0 || !"S".equalsIgnoreCase(p.tierLabel[0])) continue;
+                List<String> names = new ArrayList<>();
+                for (String a : p.tierAugs[0]) {
+                    Data.Aug da = data.augs.get(a);
+                    if (da == null || a.contains("HeroAugment")) continue;
+                    Widgets.IconRow.E e = new Widgets.IconRow.E(); e.b = augIcon(a); e.border = rarityColor(da.rarity); es.add(e);
+                    names.add(da.name);
+                    if (es.size() >= 2) break;
+                }
+                if (!names.isEmpty()) label = "핵심 · " + String.join(", ", names);
+                break;
+            }
+        }
+        if (es.isEmpty()) return null;
+        LinearLayout r = Ui.row(ctx);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(4), Ui.dp(2), Ui.dp(8), Ui.dp(2));
+        r.setBackground(Ui.round((Ui.MID & 0x00FFFFFF) | 0x22000000, 6));
+        Widgets.IconRow ic = new Widgets.IconRow(ctx, icon, false);
+        ic.es.addAll(es);
+        r.addView(ic);
+        if (withLabel) {
+            TextView t = Ui.line(ctx, label, 11, Ui.MID, true);
+            t.setPadding(Ui.dp(4), 0, 0, 0);
+            r.addView(t);
+        } else r.setPadding(Ui.dp(3), Ui.dp(2), Ui.dp(3), Ui.dp(2));
+        return r;
+    }
+
+    private static final class Holder { TextView badge, name, avg, stat; LinearLayout tags, nameRow; Widgets.IconRow units; }
 
 
     // ================= 아이템 / 증강 티어 =================
@@ -1154,6 +1207,66 @@ final class Panel {
     // ================= 콜라보 =================
 
     // ================= 유닛 (챔피언별 삼신기·덱) =================
+
+    /** 보상표: 챔피언 해금 조건(가격별) · 조우자 */
+    private void renderRewards(LinearLayout v) {
+        LinearLayout top = Ui.col(ctx);
+        top.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(4));
+        String[][] tabs = {{"unlock", "챔피언 해금 조건 " + data.unlocks.size()}, {"enc", "조우자 " + data.encounters.size()}};
+        top.addView(hscroll(chipRow(tabs, Prefs.rewardTab, i -> Prefs.rewardTab = tabs[i][0])));
+        v.addView(top);
+        ScrollView sv = new ScrollView(ctx);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout body = Ui.col(ctx);
+        body.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(12));
+        sv.addView(body);
+        if ("enc".equals(Prefs.rewardTab)) {
+            body.addView(note("게임 시작 때 나오는 조우자 효과입니다."), Ui.margins(Ui.lp(-1, -2), 2, 2, 2, 8));
+            for (Data.Encounter e : data.encounters) {
+                LinearLayout r = Ui.col(ctx);
+                r.setPadding(Ui.dp(12), Ui.dp(9), Ui.dp(12), Ui.dp(10));
+                r.setBackground(Ui.round(Ui.CARD, 10));
+                r.addView(Ui.text(ctx, e.name, 13.5f, Ui.TX, true));
+                TextView d = Ui.text(ctx, e.desc, 12.5f, Ui.TX2, false);
+                d.setLineSpacing(0, 1.25f);
+                d.setPadding(0, Ui.dp(3), 0, 0);
+                r.addView(d);
+                body.addView(r, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 6));
+            }
+        } else {
+            body.addView(note("조건을 채우면 다음 상점에 그 챔피언이 확정으로 나옵니다."), Ui.margins(Ui.lp(-1, -2), 2, 2, 2, 6));
+            int lastCost = -1;
+            for (Data.Unlock x : data.unlocks) {
+                Data.Unit du = data.units.get(x.unit);
+                int cost = du == null ? 0 : du.cost;
+                if (cost != lastCost) {
+                    lastCost = cost;
+                    TextView h = Ui.line(ctx, cost + "코스트", 12.5f, Ui.costColor(cost), true);
+                    h.setPadding(Ui.dp(2), Ui.dp(10), 0, Ui.dp(4));
+                    body.addView(h);
+                }
+                LinearLayout r = Ui.row(ctx);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(Ui.dp(8), Ui.dp(7), Ui.dp(10), Ui.dp(7));
+                r.setBackground(Ui.round(Ui.CARD, 10));
+                Widgets.IconRow ic = new Widgets.IconRow(ctx, 34, false);
+                ic.es.add(Widgets.unitEntry(data, x.unit, null, null, null));
+                r.addView(ic);
+                LinearLayout tx = Ui.col(ctx);
+                tx.setPadding(Ui.dp(10), 0, Ui.dp(6), 0);
+                tx.addView(Ui.text(ctx, du == null ? x.unit : du.name, 13.5f, Ui.TX, true));
+                TextView c = Ui.text(ctx, x.cond, 12.5f, Ui.TX2, false);
+                c.setLineSpacing(0, 1.2f);
+                c.setPadding(0, Ui.dp(2), 0, 0);
+                tx.addView(c);
+                r.addView(tx, Ui.lpw(0, -2, 1));
+                if (x.level > 0) r.addView(Ui.tag(ctx, x.level + "레벨부터", Ui.MID));
+                body.addView(r, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 5));
+            }
+        }
+        v.addView(sv, Ui.lpw(-1, 0, 1));
+        setContent(v);
+    }
 
     private void renderUnits(LinearLayout v) {
         LinearLayout top = Ui.col(ctx);
@@ -1552,7 +1665,7 @@ final class Panel {
         tags.setPadding(0, Ui.dp(3), 0, 0);
         tags.addView(Ui.tag(ctx, Ui.levelling(c.lvl), Ui.AC), Ui.margins(Ui.lp(-2, -2), 0, 0, 4, 0));
         tags.addView(Ui.tag(ctx, Ui.diff(c.diff), Ui.diffColor(c.diff)), Ui.margins(Ui.lp(-2, -2), 0, 0, 4, 0));
-        if (c.situ) tags.addView(Ui.tag(ctx, "상황별", Ui.TX2));
+        if (c.situ) { View key = situKey(c, 18, true); tags.addView(key != null ? key : Ui.tag(ctx, "상황별", Ui.TX2)); }
         if (shortH()) {
             TextView sm = Ui.line(ctx, "평균 " + Ui.f2(c.avg) + " · 순방 " + Ui.pct0(c.top4) + " · 1등 " + Ui.pct(c.win), 11.5f, Ui.TX2, false);
             tags.addView(sm, Ui.margins(Ui.lp(-2, -2), 6, 0, 0, 0));

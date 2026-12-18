@@ -21,3 +21,5 @@ tools/keystore.local
 tools/riot.local
 tools/riot-cache/
 tools/riot-out/
+
+.claude/
