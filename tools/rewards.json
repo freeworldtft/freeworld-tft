@@ -124,11 +124,11 @@
       ]
     },
     {
-      "id": "8bit",
-      "name": "8비트",
-      "icon": { "t": "DA_MissFortune19_UniqueTrait", "u": "DA_MissFortune19" },
+      "id": "missfortune",
+      "name": "미스 포츈",
+      "icon": { "u": "DA_MissFortune19" },
       "desc": [
-        "아군이 입힌 피해량이 점수가 됩니다. 미스 포츈의 피해는 세 배로 셉니다.",
+        "미스 포츈의 고유 특성 8비트: 아군이 입힌 피해량이 점수가 되고, 미스 포츈의 피해는 세 배로 셉니다.",
         "최고 점수를 새로 세우면 그 점수까지의 보상을 받습니다."
       ],
       "groups": [

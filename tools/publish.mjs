@@ -27,7 +27,7 @@ for (const p of [...new Set(icons)]) {
   fs.copyFileSync(src, dst);
   kept.push(p);
 }
-const ver = { date: data.meta.date, patch: data.meta.patch, games: data.meta.games, comps: data.comps.length, icons: kept };
+const ver = { date: data.meta.date, time: data.meta.time || "", patch: data.meta.patch, games: data.meta.games, comps: data.comps.length, icons: kept };
 // 새 버전 알림(app.json)과 공지(notice.json): 저장소에 파일이 있으면 앱이 받아서 보여줌
 for (const [key, file] of [["app", "app.json"], ["notice", "notice.json"], ["creator", "creator.json"]]) {
   const p = path.join(ROOT, file);

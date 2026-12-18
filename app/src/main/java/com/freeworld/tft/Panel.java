@@ -442,7 +442,7 @@ final class Panel {
         LinearLayout h = header();
         LinearLayout tt = Ui.col(ctx);
         tt.addView(Ui.line(ctx, "FreeWorld TFT", 16, Ui.TX, true));
-        String sub = (data.patch.isEmpty() ? "" : data.patch + " 패치 · ") + data.date + " 갱신";
+        String sub = (data.patch.isEmpty() ? "" : data.patch + " 패치 · ") + data.dateTime() + " 갱신";
         TextView st = Ui.line(ctx, sub, 11.5f, Ui.TX2, false);
         st.setPadding(0, Ui.dp(3), 0, 0);
         tt.addView(st);
@@ -1872,7 +1872,7 @@ final class Panel {
     private View levelTab(String big, String small, boolean on, View.OnClickListener l) {
         LinearLayout t = Ui.col(ctx);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
-        t.setPadding(Ui.dp(9), Ui.dp(5), Ui.dp(9), Ui.dp(8));
+        t.setPadding(Ui.dp(7), Ui.dp(5), Ui.dp(7), Ui.dp(8));
         t.addView(Ui.line(ctx, big, 12.5f, on ? Ui.AC : Ui.TX, true));
         if (small != null) {
             TextView s = Ui.line(ctx, small, 10, on ? Ui.AC : Ui.TX3, false);
@@ -1910,7 +1910,7 @@ final class Panel {
             if (L > 10) continue; // 10레벨까지만
             String pct = "-";
             for (int i = 0; i < c.finalLv.length; i++) if (c.finalLv[i] == L) pct = Ui.pct(c.finalPct[i]);
-            lvTabs.add(new String[]{String.valueOf(L), "레벨 " + L, pct});
+            lvTabs.add(new String[]{String.valueOf(L), "Lv " + L, pct});
         }
         lvTabs.add(new String[]{"custom", "✦ 사용자 지정", null});
         boolean valid = false;
@@ -2383,22 +2383,17 @@ final class Panel {
         look.addView(settingRow("버블 크기", new String[]{"작게", "보통", "크게"}, Prefs.bubbleSize, i -> { Prefs.bubbleSize = i; svc.resizeBubble(); relayout(); }));
         look.addView(settingRow("외부 화면 클릭 시", new String[]{"패널 닫기", "패널 유지"}, Prefs.keepOpen ? 1 : 0, i -> { Prefs.keepOpen = i == 1; Prefs.save(); }));
         look.addView(rowHint("패널 유지: 게임을 조작해도 패널이 열려 있음 (폴더블 추천)"));
-        LinearLayout pr = Ui.row(ctx);
-        pr.setPadding(0, Ui.dp(6), 0, Ui.dp(6));
-        pr.setGravity(Gravity.CENTER_VERTICAL);
-        pr.addView(Ui.line(ctx, "버블 사진", 13.5f, Ui.TX, false), Ui.lp(Ui.dp(LABEL_W), -2));
-        TextView pick = Ui.button(ctx, "내 사진 고르기");
-        pick.setOnClickListener(x -> {
-            svc.closePanel();
-            ctx.startActivity(new android.content.Intent(ctx, MainActivity.class).setAction(MainActivity.ACTION_PICK_BUBBLE).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-        });
-        pr.addView(pick, Ui.margins(Ui.lp(-2, -2), 0, 0, 6, 0));
         if (OverlayService.customBubble(ctx).exists()) {
+            // 예전에 고른 사진은 계속 쓸 수 있음. 새 사진 고르기는 후원 팩 기능으로 옮길 예정이라 설정에서 뺌
+            LinearLayout pr = Ui.row(ctx);
+            pr.setPadding(0, Ui.dp(6), 0, Ui.dp(6));
+            pr.setGravity(Gravity.CENTER_VERTICAL);
+            pr.addView(Ui.line(ctx, "버블 사진", 13.5f, Ui.TX, false), Ui.lp(Ui.dp(LABEL_W), -2));
             TextView def = Ui.button(ctx, "기본 강아지로");
-            def.setOnClickListener(x -> { OverlayService.customBubble(ctx).delete(); svc.reloadBubble(); toast("기본 사진으로 바꿨습니다"); def.setVisibility(View.GONE); });
+            def.setOnClickListener(x -> { OverlayService.customBubble(ctx).delete(); svc.reloadBubble(); toast("기본 사진으로 바꿨습니다"); pr.setVisibility(View.GONE); });
             pr.addView(def);
+            look.addView(pr);
         }
-        look.addView(pr);
         look.addView(bullets("버블은 끌어서 원하는 곳에 둘 수 있습니다",
                 "버블을 길게 누르면 종료 버튼이 나옵니다",
                 "버블을 화면 아래 ✕로 끌어도 종료됩니다"), Ui.margins(Ui.lp(-1, -2), 0, 8, 0, 0));
@@ -2406,7 +2401,7 @@ final class Panel {
         LinearLayout dc = card(b, "데이터", null);
         // 항목: 값 표 형태로 한 줄씩
         dc.addView(infoRow("패치", data.patch.isEmpty() ? "-" : data.patch));
-        dc.addView(infoRow("갱신일", data.date));
+        dc.addView(infoRow("갱신일", data.dateTime()));
         dc.addView(infoRow("기본 통계", Data.rankName(data.rank).replace("+", "") + " 이상 · 최근 " + data.days + "일"));
         dc.addView(infoRow("분석된 덱", String.format(Locale.ROOT, "%,d", data.games)));
         dc.addView(infoRow("조합 통계", "목록 위 '통계'에서 티어 변경 (플래티넘+ ~ 마스터+)"));

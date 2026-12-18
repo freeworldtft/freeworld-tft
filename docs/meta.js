@@ -98,7 +98,7 @@ function applyRank() {
     c.tier = isBase || !(c.rk && c.rk[rank]) ? c.baseTier : tierOf(c.avg);
   }
   const m = D.meta;
-  $("#info").innerHTML = `패치 ${esc(m.patch)} · 데이터 ${esc(m.date)} · <b>${RANK_KO[rank] || rank}</b> 최근 ${m.days}일 ${num(m.ranks[rank] || m.games)}게임 분석` +
+  $("#info").innerHTML = `패치 ${esc(m.patch)} · 데이터 ${esc(m.date)}${m.time ? " (" + esc(m.time) + ")" : ""} · <b>${RANK_KO[rank] || rank}</b> 최근 ${m.days}일 ${num(m.ranks[rank] || m.games)}게임 분석` +
     (isBase ? "" : ` <span class="muted2">(조합 통계만 티어별, 나머지는 ${RANK_KO[m.rank]} 기준)</span>`);
 }
 
@@ -238,7 +238,7 @@ function panelOver(c) {
   const levels = Object.keys(c.options || {}).sort((a, b) => a - b);
   const fl = Object.fromEntries((c.finalLevels || []).map((x) => [String(x.lv), x]));
   if (!LV_RE.test(st.lv || "") || (st.lv !== "early" && !levels.includes(st.lv))) st.lv = (c.early && Object.keys(c.early).length) ? "early" : levels[0] || "early";
-  const lvTabs = [["early", "초반", ""], ...levels.map((L) => [L, L + "레벨", fl[L] ? pct(fl[L].pct) : ""])];
+  const lvTabs = [["early", "초반", ""], ...levels.map((L) => [L, "Lv " + L, fl[L] ? pct(fl[L].pct) : ""])];
   let rows = [], board = c.units;
   if (st.lv === "early") {
     rows = Object.keys(c.early || {}).sort((a, b) => a - b).map((L, i) => { const o = c.early[L][0]; return { i, head: `${L}레벨`, units: o.u, big: pct(o.win), small: "라운드 승률", cls: "" }; });

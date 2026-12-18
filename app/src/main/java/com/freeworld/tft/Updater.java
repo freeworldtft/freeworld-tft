@@ -105,7 +105,8 @@ final class Updater {
                 String local = useDownloaded(app) ? sp.getString("fileDate", "") : bundledDate(app);
                 log("remote=" + remote + " local=" + local);
                 if (remote.compareTo(local) <= 0) {
-                    msg = "이미 최신 데이터입니다 (" + local + ")";
+                    String tm = remote.equals(local) ? ver.optString("time") : "";
+                    msg = "이미 최신 데이터입니다 (" + local + (tm.isEmpty() ? "" : " " + tm) + ")";
                 } else {
                     // 1) 데이터: 임시 파일로 받고 내용이 정상일 때만 교체
                     byte[] body = get(BASE + "data.json");

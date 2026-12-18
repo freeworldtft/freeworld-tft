@@ -550,7 +550,7 @@ async function main() {
     return p?.name || p?.current || (typeof p === "string" ? p : "");
   })();
   const out = {
-    meta: { date, set, patch: String(patchName || ""), games: totalGames, days: +DAYS, rank: RANK_LABEL, ranks: Object.fromEntries([[RANK_LABEL, totalGames], ...Object.entries(rankStats).map(([r, v]) => [r, v.tg])]), updated: compsData.updated },
+    meta: { date, time: new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16), set, patch: String(patchName || ""), games: totalGames, days: +DAYS, rank: RANK_LABEL, ranks: Object.fromEntries([[RANK_LABEL, totalGames], ...Object.entries(rankStats).map(([r, v]) => [r, v.tg])]), updated: compsData.updated },
     units: unitsOut, traits: traitsOut, items: itemsOut, augs: augsOut, uL, tL, comps, collab: collabOut, itemTier: itemTierOut, augTier: augTierOut, unitInfo, rewards,
   };
   fs.writeFileSync(TR_FILE, JSON.stringify(trCache, null, 1));

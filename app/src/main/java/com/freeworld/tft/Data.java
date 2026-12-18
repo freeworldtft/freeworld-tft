@@ -68,6 +68,9 @@ final class Data {
     }
 
     String date = "", set = "", patch = "", rank = ""; int days; long games;
+    String time = "";
+    /** 갱신일 + 시간: 2026-12-18 (00:00) */
+    String dateTime() { return time == null || time.isEmpty() ? date : date + " (" + time + ")"; }
     LinkedHashMap<String, Long> ranks = new LinkedHashMap<>(); // 고를 수 있는 티어와 게임 수
     String appliedRank = "";
 
@@ -162,7 +165,7 @@ final class Data {
         Data d = new Data();
 
         JSONObject meta = root.getJSONObject("meta");
-        d.date = meta.optString("date"); d.set = meta.optString("set"); d.patch = meta.optString("patch");
+        d.date = meta.optString("date"); d.time = meta.optString("time"); d.set = meta.optString("set"); d.patch = meta.optString("patch");
         d.rank = meta.optString("rank"); d.days = meta.optInt("days"); d.games = meta.optLong("games");
         d.appliedRank = d.rank;
         JSONObject rks = meta.optJSONObject("ranks");
