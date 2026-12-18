@@ -6,11 +6,13 @@
 <title>TFT 메타 통계 - FreeWorld TFT</title>
 <meta name="description" content="TFT(롤토체스) 메타 조합, 배치, 유닛별 아이템, 증강 티어, 콜라보, 보상표를 웹에서 봅니다.">
 <link rel="icon" href="img/icon.png">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="meta.css?v=20261218i">
+<link rel="stylesheet" href="style.css?v=20261218k">
+<link rel="stylesheet" href="meta.css?v=20261218k">
 <script>try { if (localStorage.getItem("fw.theme") === "light") document.documentElement.classList.add("light"); } catch (e) {}</script>
 </head>
 <body class="meta">
+<!-- 증강 아이콘을 앱처럼 등급 색으로 다시 칠함 (밝기 → 어두운 색~밝은 색) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="fw-silver" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".48 .944 .176 0 0  .48 .944 .176 0 0  .48 .944 .176 0 0  0 0 0 1 0"/><feComponentTransfer><feFuncR type="linear" slope="0.788" intercept="0.106"/><feFuncG type="linear" slope="0.741" intercept="0.2"/><feFuncB type="linear" slope="0.671" intercept="0.329"/></feComponentTransfer></filter><filter id="fw-gold" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".48 .944 .176 0 0  .48 .944 .176 0 0  .48 .944 .176 0 0  0 0 0 1 0"/><feComponentTransfer><feFuncR type="linear" slope="0.761" intercept="0.239"/><feFuncG type="linear" slope="0.643" intercept="0.18"/><feFuncB type="linear" slope="0.459" intercept="0.02"/></feComponentTransfer></filter><filter id="fw-prismatic" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".48 .944 .176 0 0  .48 .944 .176 0 0  .48 .944 .176 0 0  0 0 0 1 0"/><feComponentTransfer><feFuncR type="linear" slope="0.71" intercept="0.29"/><feFuncG type="linear" slope="0.733" intercept="0.169"/><feFuncB type="linear" slope="0.31" intercept="0.69"/></feComponentTransfer></filter></defs></svg>
 <header class="top"><div class="wrap wide">
   <a href="./" class="brand"><img src="img/icon.png" alt=""><span class="name">FreeWorld TFT</span></a>
   <nav><a href="./">소개</a><a class="on" href="meta.html">통계</a><a href="terms.html">이용약관</a><a href="privacy.html">개인정보</a></nav>
@@ -44,6 +46,6 @@
   <p><a href="terms.html">이용약관</a> · <a href="privacy.html">개인정보처리방침</a> · <a href="stats.html">Riot API 시제품 통계</a> · <a href="https://github.com/freeworldtft/freeworld-tft">GitHub</a></p>
   <p class="legal">FreeWorld TFT isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
 </div></footer>
-<script src="meta.js?v=20261218i"></script>
+<script src="meta.js?v=20261218k"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { word-break: keep-all; overflow-wrap: anywhere; margin: 0; background: var(--bg); color: var(--tx); font: 16px/1.7 -apple-system, "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
+body { word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--bg); color: var(--tx); font: 16px/1.7 -apple-system, "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
 a { color: var(--ac); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }

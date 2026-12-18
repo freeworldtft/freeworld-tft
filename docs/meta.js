@@ -157,7 +157,7 @@ function renderComps(el) {
     <button class="chip${st.situ ? " on" : ""}" data-k="situ" data-tip="특정 증강·상징이 나왔을 때 노릴 조합까지 보기">${st.situ ? "☑" : "☐"} 상황별 조합 포함</button>
     <select id="sort" aria-label="정렬">${[["avg", "정렬: 평균 등수"], ["win", "정렬: 1등 확률"], ["top4", "정렬: 순방 확률"], ["pick", "정렬: 많이 쓰는 순"]].map(([k, l]) => `<option value="${k}"${st.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select>
   </div>
-  <p class="hint">조합을 누르면 바로 아래에 배치·레벨업 시점·리롤·아이템이 펼쳐집니다. 노란 아이콘은 그 조합에 필요한 영웅 증강·상징·핵심 증강입니다.</p>
+  <p class="hint">조합을 누르면 바로 아래에 배치·레벨업 시점·리롤·아이템이 펼쳐집니다. 노란 아이콘은 그 조합에 필요한 영웅 증강, 상징, 핵심 증강입니다.</p>
   <div class="list" id="clist"></div>`;
   bindChips(el);
   $("#sort").onchange = (e) => { st.sort = e.target.value; save(); drawComps(); };
