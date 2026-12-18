@@ -1848,14 +1848,15 @@ final class Panel {
             int L = c.levelUpLv[i];
             LinearLayout cell = Ui.col(ctx);
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView lt = Ui.line(ctx, "레벨 " + L, 10.5f, Ui.TX2, true);
+            TextView lt = Ui.line(ctx, "Lv " + L, 10.5f, Ui.TX2, true);
             cell.addView(lt);
             TextView at = Ui.line(ctx, c.levelUpAt[i], 12.5f, Ui.AC, true);
             at.setPadding(0, Ui.dp(2), 0, Ui.dp(2));
             cell.addView(at);
             Float rr = c.rerolls.get(L);
             String rs = rr == null ? " " : "↻" + (rr >= 10 ? String.valueOf(Math.round(rr)) : String.format(Locale.ROOT, "%.1f", rr));
-            cell.addView(Ui.line(ctx, rs, 10.5f, Ui.MID, false));
+            boolean hot = rr != null && rr >= 10;
+            cell.addView(Ui.line(ctx, rs, hot ? 11.5f : 10.5f, hot ? 0xFFFF9E45 : Ui.TX2, hot));
             lvl.addView(cell, Ui.lpw(0, -2, 1));
         }
         return lvl;
@@ -1960,10 +1961,18 @@ final class Panel {
         LinearLayout boardBox = Ui.col(ctx);
         boardBox.setGravity(Gravity.CENTER_HORIZONTAL);
         boardBox.addView(smallTitle("배치"));
-        boardBox.addView(boardView(boardUnits, c.pos, stars), shortH() && wide ? Ui.lpw(-1, 0, 1) : Ui.lp(-1, -2));
+        boardBox.addView(boardView(boardUnits, c.pos, stars), Ui.lp(-1, -2));
         LinearLayout right = Ui.col(ctx);
         right.setGravity(Gravity.CENTER_HORIZONTAL);
         right.setPadding(0, 0, 0, Ui.dp(6));
+        right.addView(smallTitle("레벨업: " + Ui.levelling(c.lvl)));
+        right.addView(levelUpRow(c), Ui.lp(-1, -2));
+        TextView lh = Ui.line(ctx, "↻ 그 레벨 리롤 골드 · 주황 = 리롤 구간", 10, Ui.TX3, false);
+        lh.setGravity(Gravity.CENTER);
+        lh.setPadding(0, Ui.dp(2), 0, 0);
+        right.addView(lh, Ui.lp(-1, -2));
+        right.addView(smallTitle("공동 선택 우선순위"));
+        right.addView(carouselRow(c, 24));
         String[] topAugs = null;
         for (Data.Pro p : c.pro) if (p.tierLabel.length > 0 && p.tierAugs[0].length > 0) { topAugs = p.tierAugs[0]; break; }
         if (topAugs != null) {
@@ -1977,10 +1986,6 @@ final class Panel {
             }
             right.addView(ar);
         }
-        right.addView(smallTitle("레벨업: " + Ui.levelling(c.lvl)));
-        right.addView(levelUpRow(c), Ui.lp(-1, -2));
-        right.addView(smallTitle("초밥집 우선순위"));
-        right.addView(carouselRow(c, 24));
 
         String key = c.id + "|" + Prefs.level + "|" + Prefs.embPick + "|" + Prefs.customLv;
         if (wide) {
@@ -1993,10 +1998,14 @@ final class Panel {
             two.addView(d, Ui.lp(Math.max(1, Ui.dp(1)), -1));
             LinearLayout rc = Ui.col(ctx);
             if (shortH()) {
+                // 짧은 화면: 배치를 줄여 위에 두고, 바로 아래에 레벨업·리롤·공동 선택 (MetaTFT처럼 한눈에)
                 boardBox.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-                rc.addView(boardBox, Ui.lpw(-1, 0, 1));
-                left.addView(Ui.divider(ctx), Ui.margins(Ui.lp(-1, Math.max(1, Ui.dp(1))), 0, 6, 0, 0));
-                left.addView(right);
+                rc.addView(boardBox); // 배치는 폭에 맞춘 높이만 쓰고(높이가 모자라면 배치가 알아서 작아짐), 남는 곳은 정보
+                ScrollView rs = new ScrollView(ctx);
+                rs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                rs.setVerticalScrollBarEnabled(false);
+                rs.addView(right);
+                rc.addView(rs, Ui.lpw(-1, 0, 1));
             } else {
                 rc.addView(boardBox);
                 ScrollView rs = new ScrollView(ctx);
