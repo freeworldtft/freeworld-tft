@@ -578,7 +578,12 @@ final class Panel {
         fr.addView(sep, Ui.margins(Ui.lp(Math.max(1, Ui.dp(1)), Ui.dp(20)), 4, 0, 9, 0));
         TextView situ = Ui.chip(ctx, (Prefs.situ ? "☑ " : "☐ ") + "상황별 조합", Prefs.situ);
         situ.setOnClickListener(x -> { Prefs.situ = !Prefs.situ; Prefs.save(); render(); });
-        fr.addView(situ, Ui.margins(Ui.lp(-2, -2), 0, 0, 5, 0));
+        fr.addView(situ, Ui.margins(Ui.lp(-2, -2), 0, 0, 4, 0));
+        TextView sq = Ui.line(ctx, "?", 12, showSituHelp ? Ui.ON_AC : Ui.TX2, true);
+        sq.setGravity(Gravity.CENTER);
+        sq.setBackground(Ui.round(showSituHelp ? Ui.AC : Ui.BG2, 14));
+        sq.setOnClickListener(x -> { showSituHelp = !showSituHelp; render(); });
+        fr.addView(sq, Ui.margins(Ui.lp(Ui.dp(26), Ui.dp(26)), 0, 0, 8, 0));
         String[][] sorts = {{"avg", "평균 등수"}, {"top4", "순방 확률"}, {"win", "승률"}, {"pick", "선택률"}};
         String sortLabel = "평균 등수";
         for (String[] s : sorts) if (s[0].equals(Prefs.sort)) sortLabel = s[1];
@@ -606,6 +611,14 @@ final class Panel {
             v.addView(hscroll(fr));
             v.addView(hscroll(rr), Ui.margins(Ui.lp(-1, -2), 0, 6, 0, 0));
         } else v.addView(hscroll(fr));
+
+        if (showSituHelp) {
+            TextView help = Ui.text(ctx, "상황별 조합: 특정 증강·상징·아이템이 나왔을 때만 노려 볼 만한 조합입니다. 체크를 끄면 언제든 쓰기 좋은 기본 조합만 보입니다.", 12, Ui.TX2, false);
+            help.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
+            help.setBackground(Ui.round(Ui.BG2, 8));
+            help.setOnClickListener(x -> { showSituHelp = false; render(); });
+            v.addView(help, Ui.margins(Ui.lp(-1, -2), 10, 6, 10, 0));
+        }
 
         countLine = Ui.line(ctx, "", 11.5f, Ui.TX3, false);
         countLine.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(4));
@@ -1703,6 +1716,8 @@ final class Panel {
         leftHead.addView(hscroll(lv));
         leftHead.addView(Ui.divider(ctx), Ui.margins(Ui.lp(-1, Math.max(1, Ui.dp(1))), 0, 0, 0, 4));
 
+        if (!"custom".equals(Prefs.level)) { View er = embRecommend(c); if (er != null) left.addView(er); }
+
         String[] boardUnits = c.units;
         if ("early".equals(Prefs.level)) {
             int idx = 0;
@@ -1797,6 +1812,45 @@ final class Panel {
             two.addView(keptScroll(body, key), Ui.lpw(-1, 0, 1));
         }
         return two;
+    }
+
+    /** 추천 상징: 이 조합에서 자주 쓰이고(3% 이상) 평균 등수가 좋은 상징 최대 4개. 누르면 사용자 지정 화면에서 그 상징으로 보기 */
+    private View embRecommend(Data.Comp c) {
+        if (c.embl == null || c.embl.length == 0) return null;
+        List<Data.Emb> list = new ArrayList<>();
+        for (Data.Emb e : c.embl) if (e.trait != null && e.p >= 0.03f && e.n >= 100) list.add(e);
+        if (list.isEmpty()) return null;
+        Collections.sort(list, (a, b) -> Float.compare(a.avg, b.avg));
+        LinearLayout box = Ui.col(ctx);
+        box.setPadding(Ui.dp(4), Ui.dp(2), Ui.dp(4), Ui.dp(8));
+        LinearLayout hd = Ui.row(ctx);
+        hd.setGravity(Gravity.CENTER_VERTICAL);
+        hd.addView(Ui.line(ctx, "추천 상징", 12, Ui.TX, true));
+        hd.addView(Ui.line(ctx, "  평균 등수 · 누르면 상징 낀 구성 보기", 10.5f, Ui.TX3, false));
+        box.addView(hd);
+        LinearLayout row = Ui.row(ctx);
+        for (int i = 0; i < list.size() && i < 4; i++) {
+            Data.Emb e = list.get(i);
+            LinearLayout cell = Ui.row(ctx);
+            cell.setGravity(Gravity.CENTER_VERTICAL);
+            cell.setPadding(Ui.dp(6), Ui.dp(5), Ui.dp(10), Ui.dp(5));
+            cell.setBackground(Ui.round(Ui.BG2, 8));
+            Widgets.IconRow ic = new Widgets.IconRow(ctx, 26, false);
+            ic.es.add(Widgets.itemEntry(data, e.item, null));
+            cell.addView(ic);
+            LinearLayout tx = Ui.col(ctx);
+            tx.setPadding(Ui.dp(6), 0, 0, 0);
+            Data.Trait dt = data.traits.get(e.trait);
+            tx.addView(Ui.line(ctx, dt == null ? e.trait : dt.name, 11.5f, Ui.TX, true));
+            String holder = e.holders != null && e.holders.length > 0 ? " · " + unitName(e.holders[0].api) : "";
+            TextView sub = Ui.line(ctx, Ui.f2(e.avg) + holder, 11, Ui.avgColor(e.avg), false);
+            tx.addView(sub);
+            cell.addView(tx);
+            cell.setOnClickListener(x -> { Prefs.level = "custom"; Prefs.embPick = e.trait; Prefs.boardPick = -1; render(); });
+            row.addView(cell, Ui.margins(Ui.lp(-2, -2), 0, 6, 6, 0));
+        }
+        box.addView(hscroll(row));
+        return box;
     }
 
     private LinearLayout optionRow(String title, View units, String big, String small, boolean on, int bigColor) {
@@ -2185,6 +2239,12 @@ final class Panel {
         // 제작자 한마디: 데이터 갱신 때 서버(creator.json)에서 바뀜. 나중에 후원 안내 등을 넣을 자리
         String cm = usp.getString("creatorText", "");
         if (cm.isEmpty()) cm = "FreeWorld TFT를 써 주셔서 고맙습니다.\n불편한 점이나 바라는 기능은 커뮤니티 글 댓글로 알려 주세요.";
+        LinearLayout fq = card(b, "자주 묻는 질문", null);
+        fq.addView(faq("데이터는 언제 바뀌나요?", "매일 자정(한국 시간)에 새 통계가 만들어지고, 앱을 켤 때 새 데이터가 있으면 자동으로 받아 옵니다. 바로 받고 싶으면 위의 '지금 확인'을 누르세요."));
+        fq.addView(faq("게임 중에 데이터를 쓰나요?", "아니요. 앱을 켤 때만 통계 파일 하나를 받고, 게임 중에는 통신하지 않습니다."));
+        fq.addView(faq("어떤 권한을 쓰나요?", "'다른 앱 위에 표시'(버블과 패널)와 알림(앱이 꺼지지 않게 유지)만 씁니다. 연락처·사진 등은 보지 않습니다. 코드는 GitHub에 공개되어 있습니다."));
+        fq.addView(faq("상황별 조합이 뭔가요?", "특정 증강·상징·아이템이 나왔을 때만 노려 볼 만한 조합입니다. 조합 목록의 체크로 켜고 끌 수 있습니다."));
+        fq.addView(faq("아이폰은 안 되나요?", "iOS는 다른 앱 위에 화면을 띄우는 기능을 막아 두어서 같은 방식으로 만들 수 없습니다."));
         LinearLayout cc = card(b, "제작자 한마디", null);
         TextView ct = Ui.text(ctx, cm, 13.5f, Ui.TX, false);
         ct.setLineSpacing(0, 1.4f);
@@ -2206,6 +2266,8 @@ final class Panel {
 
     private interface IntAction { void run(int i); }
 
+    private boolean showSituHelp = false; // 상황별 조합 설명 펼침
+
     private static final int LABEL_W = 118; // 설정 왼쪽 이름 칸 폭 (dp)
 
     /** 설정 줄 바로 아래의 짧은 설명 (선택지와 같은 줄 시작) */
@@ -2213,6 +2275,18 @@ final class Panel {
         TextView t = Ui.text(ctx, s, 12, Ui.TX3, false);
         t.setPadding(Ui.dp(LABEL_W), 0, 0, Ui.dp(4));
         return t;
+    }
+
+    /** 자주 묻는 질문 한 항목: 질문(굵게) + 답 */
+    private View faq(String q, String a) {
+        LinearLayout c = Ui.col(ctx);
+        c.setPadding(0, Ui.dp(4), 0, Ui.dp(8));
+        c.addView(Ui.text(ctx, q, 13.5f, Ui.TX, true));
+        TextView t = Ui.text(ctx, a, 13, Ui.TX2, false);
+        t.setLineSpacing(0, 1.25f);
+        t.setPadding(0, Ui.dp(3), 0, 0);
+        c.addView(t);
+        return c;
     }
 
     /** 안내 글을 '·' 한 줄씩 */
