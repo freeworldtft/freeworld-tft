@@ -45,7 +45,7 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = fal
 
 function unitHtml(u, opt = {}) {
   const c = uCost(u), items = opt.items || [];
-  return `<div class="u" data-tip="${esc(uName(u))}${items.length ? " · " + esc(items.map(iName).join(", ")) : ""}">${opt.star ? '<span class="st">★★★</span>' : ""}${img("u", u, "pic cost" + c, uName(u))}` +
+  return `<div class="u${opt.collab ? " co" : ""}${opt.pick ? " pk" : ""}" data-tip="${esc(uName(u))}${items.length ? " · " + esc(items.map(iName).join(", ")) : ""}">${opt.star ? '<span class="st">★★★</span>' : ""}${img("u", u, "pic cost" + c, uName(u))}` +
     (opt.items !== undefined ? `<div class="its">${items.slice(0, 3).map((i) => img("i", i, "", iName(i))).join("")}</div>` : "") +
     (opt.name ? `<div class="un">${esc(uName(u))}</div>` : "") + "</div>";
 }
@@ -334,8 +334,8 @@ function unitDetail(u) {
   const comps = D.comps.filter((c) => c.units.includes(u)).sort((a, b) => a.avg - b.avg).slice(0, 10);
   return `<div class="dhead">${img("u", u, "pic cost" + du.c, uName(u)).replace('class="pic', 'style="width:64px;height:64px;border-radius:12px;border:3px solid" class="pic')}<div><h2>${esc(uName(u))}</h2><div class="tags"><span class="tag">${du.c}코스트</span>${(du.t || []).map((t) => `<span class="tag">${img("t", t, "ic s", tName(t))} ${esc(tName(t))}</span>`).join("")}</div></div></div>
     <div class="kpis"><div class="kpi"><b class="${avgCls(i.avg)}">${f2(i.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(i.pick, 0)}</b><span>게임당 사용</span></div><div class="kpi"><b>${num(i.n)}</b><span>사용된 수</span></div></div>
-    <div class="sec"><h3>추천 아이템 <small>많이 쓰는 순</small></h3>${(i.items || []).map((x) => `<span class="inline" style="margin:3px 12px 3px 0">${img("i", x, "ic", iName(x))}${esc(iName(x))}</span>`).join("")}</div>
-    <div class="sec"><h3>3아이템 빌드 <small>평균 등수 · 게임 수</small></h3><table class="t"><tbody>${(i.builds || []).slice(0, 10).map((b) => `<tr><td>${b.i.map((x) => img("i", x, "ic", iName(x))).join(" ")} <span class="muted2" style="font-size:.82rem">${b.i.map(iName).join(", ")}</span></td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n muted2">${num(b.n)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="sec"><h3>자주 드는 아이템 <small>많이 쓰는 순</small></h3>${(i.items || []).map((x) => `<span class="inline" style="margin:3px 12px 3px 0">${img("i", x, "ic", iName(x))}${esc(iName(x))}</span>`).join("")}</div>
+    <div class="sec"><h3>삼신기 <small>많이 쓰는 아이템 3개 조합 · 평균 등수 · 게임 수</small></h3><table class="t"><tbody>${(i.builds || []).slice(0, 10).map((b) => `<tr><td>${b.i.map((x) => img("i", x, "ic", iName(x))).join(" ")} <span class="muted2" style="font-size:.82rem">${b.i.map(iName).join(", ")}</span></td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n muted2">${num(b.n)}</td></tr>`).join("")}</tbody></table></div>
     <div class="sec"><h3>이 챔피언이 들어가는 조합</h3><table class="t"><tbody>${comps.map((c) => `<tr class="click" data-go="${c.id}"><td><span class="badge t-${c.tier}" style="display:inline-grid;width:26px;height:26px;font-size:.8rem">${c.tier}</span> <b>${esc(c.name)}</b></td><td class="n ${avgCls(c.avg)}"><b>${f2(c.avg)}</b></td><td class="n muted2">${pct(c.pick, 2)}</td></tr>`).join("") || `<tr><td class="muted2">없음</td></tr>`}</tbody></table></div>`;
 }
 
@@ -372,17 +372,29 @@ function drawAugs() {
 }
 
 // ---------- 콜라보 ----------
+let coPick = [];
 function renderCollab(el) {
-  el.innerHTML = `<p class="hint">콜라보 챔피언 묶음별 성적입니다. 누르면 함께 쓰는 챔피언과 단계별 성적을 봅니다.</p><div class="list" id="colist"></div>`;
-  const box = $("#colist");
-  box.innerHTML = (D.collab || []).map((x, n) => `<div class="row" data-n="${n}" style="grid-template-columns:40px 1fr 150px"><div class="badge t-${x.tier}">${x.tier}</div><div class="units">${x.u.map((u) => unitHtml(u, { name: true })).join("")}</div><div class="stats"><div class="avg ${avgCls(x.avg)}">${f2(x.avg)}</div><div class="sub">픽 ${pct(x.f, 1)} · ${num(x.n)}판</div></div></div>`).join("") || `<div class="empty">콜라보 자료가 없습니다.</div>`;
-  box.querySelectorAll("[data-n]").forEach((r) => r.onclick = () => go("collab", r.dataset.n));
+  el.innerHTML = `<p class="hint">내 게임에 나온 콜라보 챔피언을 고르면, 그 챔피언이 모두 들어간 묶음만 남습니다. 묶음을 누르면 몇 명 모아야 하는지와 함께 쓰는 챔피언을 봅니다.</p><div class="copick" id="copick"></div><p class="cnt" id="cocnt"></p><div class="list" id="colist"></div>`;
+  drawCollab();
+}
+function drawCollab() {
+  const all = D.collab || [];
+  let champs = [...new Set(all.flatMap((x) => x.u))].sort((x, y) => uCost(x) - uCost(y) || uName(x).localeCompare(uName(y), "ko"));
+  coPick = coPick.filter((u) => champs.includes(u));
+  const rows = all.map((x, n) => ({ x, n })).filter(({ x }) => coPick.every((u) => x.u.includes(u)));
+  if (coPick.length) { const ok = new Set(rows.flatMap(({ x }) => x.u)); champs = [...coPick, ...champs.filter((u) => !coPick.includes(u) && ok.has(u))]; }
+  $("#copick").innerHTML = `<div class="cohead"><b>${coPick.length ? "고른 챔피언 " + coPick.length + "명" : "내 게임의 콜라보 챔피언 고르기"}</b>${coPick.length ? '<button class="ghostbtn" id="coclr">선택 해제</button>' : ""}</div><div class="cogrid">${champs.map((u) => `<button class="cocell${coPick.includes(u) ? " on" : ""}" data-cu="${u}" title="${esc(uName(u))}">${img("u", u, "ic cost" + uCost(u), "")}<span>${esc(uName(u))}</span></button>`).join("")}</div>`;
+  $("#cocnt").textContent = coPick.length ? `고른 챔피언이 모두 들어간 묶음 ${rows.length}개` : `콜라보 묶음 ${rows.length}개`;
+  $("#colist").innerHTML = rows.map(({ x, n }) => `<div class="row" data-n="${n}" style="grid-template-columns:40px 1fr 150px"><div class="badge t-${x.tier}">${x.tier}</div><div class="units">${x.u.map((u) => unitHtml(u, { name: true, collab: true, pick: coPick.includes(u) })).join("")}</div><div class="stats"><div class="avg ${avgCls(x.avg)}">${f2(x.avg)}</div><div class="sub">픽 ${pct(x.f, 1)} · ${num(x.n)}판</div></div></div>`).join("") || `<div class="empty">고른 챔피언이 모두 들어간 묶음이 없습니다.</div>`;
+  $("#copick").querySelectorAll("[data-cu]").forEach((b) => b.onclick = () => { const u = b.dataset.cu; coPick = coPick.includes(u) ? coPick.filter((x) => x !== u) : [...coPick, u]; drawCollab(); });
+  const clr = $("#coclr"); if (clr) clr.onclick = () => { coPick = []; drawCollab(); };
+  $("#colist").querySelectorAll("[data-n]").forEach((r) => r.onclick = () => go("collab", r.dataset.n));
 }
 function collabDetail(n) {
   const x = (D.collab || [])[+n]; if (!x) return "";
   return `<div class="dhead"><div class="badge t-${x.tier}">${x.tier}</div><div><h2>콜라보 ${x.u.map(uName).join(" · ")}</h2></div></div>
     <div class="kpis"><div class="kpi"><b class="${avgCls(x.avg)}">${f2(x.avg)}</b><span>평균 등수</span></div><div class="kpi"><b>${pct(x.f)}</b><span>픽률</span></div><div class="kpi"><b>${num(x.n)}</b><span>게임</span></div></div>
-    <div class="sec"><h3>모인 수별 성적</h3><table class="t"><thead><tr><th>모인 수</th><th class="n">평균</th><th class="n">순방</th><th class="n">1등</th><th class="n">비율</th></tr></thead><tbody>${(x.bp || []).map((b) => `<tr><td>${b.m}명</td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n">${pct(b.top4, 0)}</td><td class="n">${pct(b.win)}</td><td class="n muted2">${pct(b.f)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="sec"><h3>몇 명 모아야 할까 <small>모인 수별 성적</small></h3><table class="t"><thead><tr><th>모인 수</th><th class="n">평균</th><th class="n">순방</th><th class="n">1등</th><th class="n">비율</th></tr></thead><tbody>${(x.bp || []).map((b) => `<tr><td>${b.m}명</td><td class="n ${avgCls(b.avg)}"><b>${f2(b.avg)}</b></td><td class="n">${pct(b.top4, 0)}</td><td class="n">${pct(b.win)}</td><td class="n muted2">${pct(b.f)}</td></tr>`).join("")}</tbody></table></div>
     <div class="sec"><h3>함께 쓰는 챔피언 <small>사용률 · 평균 등수</small></h3><table class="t"><tbody>${(x.play || []).map((p) => `<tr><td><span class="inline">${img("u", p.u, "ic cost" + uCost(p.u), uName(p.u))}${esc(uName(p.u))}${p.c ? ' <span class="tag ac">콜라보</span>' : ""}</span></td><td class="n">${pct(p.f, 0)}</td><td class="n ${avgCls(p.avg)}">${f2(p.avg)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 

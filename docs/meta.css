@@ -281,3 +281,21 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: va
 .trow > div { display: flex; flex-wrap: wrap; gap: 3px; }
 .selu .muted2 strong { font-size: 1rem; }
 @media (max-width: 900px) { .two > .rcol { order: -1; border-top: 0; padding-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 10px; } }
+
+/* 콜라보: 내 게임의 콜라보 챔피언 고르기 */
+.copick { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.cohead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.cohead b { font-size: .95rem; }
+.cogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+.cocell { display: flex; flex-direction: column; align-items: center; gap: 3px; background: transparent; border: 2px solid transparent; border-radius: 10px; padding: 6px 2px; color: var(--tx2); font: inherit; font-size: .74rem; cursor: pointer; }
+.cocell:hover { background: rgba(255,255,255,.04); }
+.cocell .ic { width: 40px; height: 40px; border-radius: 8px; }
+.cocell span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cocell.on { border-color: #ff5fa2; background: rgba(255,95,162,.1); color: var(--tx); }
+.cnt { color: var(--tx3); font-size: .85rem; margin: 6px 2px; }
+.u.co .pic { box-shadow: 0 0 0 2px #ff5fa2; }
+.u.pk .pic { box-shadow: 0 0 0 3px #ff5fa2, 0 0 10px rgba(255,95,162,.6); }
+@media (max-width: 760px) {
+  .cogrid { display: flex; overflow-x: auto; gap: 2px; padding-bottom: 4px; scrollbar-width: thin; }
+  .cocell { flex: 0 0 64px; }
+}
