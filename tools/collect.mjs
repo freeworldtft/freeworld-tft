@@ -137,6 +137,8 @@ async function main() {
   const details = compsData.results.data.cluster_details;
 
   // ---------- 사전 (유닛 / 특성 / 아이템 / 증강) ----------
+  // 추천 아이템에서 뺄 것: 도적의 장갑은 아이템 없는 유닛에게 주는 아이템이라 추천으로 보이면 헷갈림
+  const NOT_RECOMMENDED = new Set(["DA_ThiefsGloves", "DA_ThiefsGlovesRadiant"]);
   const unitBy = {}; for (const u of lookup.units) { unitBy[u.apiName] = u; for (const a of u.assetNames || []) unitBy[a] = unitBy[a] || u; }
   // 원본 데이터는 같은 특성을 대소문자만 다르게 쓰기도 함 (DA_OceanSong19 / DA_Oceansong19) → 대소문자 무시
   const traitRaw = {}, traitLow = {};
@@ -258,7 +260,7 @@ async function main() {
     // 빌드(유닛별 아이템) – 유닛당 상위 3개
     const builds = {};
     for (const b of det.builds || cd.builds || []) {
-      if (!b.buildName || b.buildName.length === 0) continue;
+      if (!b.buildName || b.buildName.length === 0 || b.buildName.some((x) => NOT_RECOMMENDED.has(x))) continue;
       (builds[b.unit] ||= []).push(b);
     }
     const buildOut = {};
@@ -351,7 +353,7 @@ async function main() {
       .map(([c, v]) => ({ i: I(c), p: r2(base ? v.count / base : 0) }))
       .sort((a, b) => b.p - a.p).slice(0, 10);
     // 핵심 아이템
-    const topItems = (cd.top_itemNames || []).slice(0, 10).map((x) => ({ i: I(x.itemNames), p: r2(x.pcnt), avg: r2(x.avg) }));
+    const topItems = (cd.top_itemNames || []).filter((x) => !NOT_RECOMMENDED.has(x.itemNames)).slice(0, 10).map((x) => ({ i: I(x.itemNames), p: r2(x.pcnt), avg: r2(x.avg) }));
     // 유닛 통계 (등장률/평균)
     const unitStats = (det.unit_stats || []).filter((u) => u.pcnt >= 0.05 && unitBy[u.unit]).slice(0, 20)
       .map((u) => ({ u: U(u.unit), p: r2(u.pcnt), avg: r2(u.avg) }));
@@ -463,7 +465,7 @@ async function main() {
   // 삼신기는 모든 조합의 빌드 통계를 합쳐 계산 (같은 아이템 3개 묶음끼리 판수·평균 등수 합산)
   const agg = {};
   for (const id of ids) for (const b of dets[id].builds || []) {
-    if (!unitBy[b.unit] || !b.buildName || b.buildName.length !== 3) continue;
+    if (!unitBy[b.unit] || !b.buildName || b.buildName.length !== 3 || b.buildName.some((x) => NOT_RECOMMENDED.has(x))) continue;
     const key = [...b.buildName].sort().join("|");
     const u = (agg[b.unit] ||= {});
     const x = (u[key] ||= { i: [...b.buildName].sort(), n: 0, ps: 0 });
@@ -477,7 +479,7 @@ async function main() {
       .map((x) => ({ i: x.i.map(I), avg: r2(x.ps / x.n), n: x.n }));
     unitInfo[U(u)] = {
       avg: r2(info.avg), pick: r3(info.pick), n: info.count,
-      items: (info.items || []).map((x) => x.itemName).filter((x) => itemBy[x]).slice(0, 8).map(I),
+      items: (info.items || []).map((x) => x.itemName).filter((x) => itemBy[x] && !NOT_RECOMMENDED.has(x)).slice(0, 8).map(I),
       builds,
     };
   }
