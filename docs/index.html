@@ -10,8 +10,8 @@
 <meta property="og:description" content="게임을 끄지 않고, 화면 위 버블 하나로 메타 조합·배치·삼신기까지.">
 <meta property="og:image" content="https://freeworldtft.github.io/freeworld-tft/img/icon.png">
 <link rel="icon" href="img/icon.png">
-<link rel="stylesheet" href="style.css?v=20261219e">
-<link rel="stylesheet" href="home.css?v=20261219e">
+<link rel="stylesheet" href="style.css?v=20261219f">
+<link rel="stylesheet" href="home.css?v=20261219f">
 </head>
 <body class="home">
 <header class="top"><div class="wrap">
@@ -135,8 +135,8 @@
       <div class="mcard"><div class="viz foldviz">
         <div class="dev narrow"><img src="demo/list.webp" alt="" loading="lazy"></div>
         <div class="arrow">펼치면<br>➜</div>
-        <div class="dev wide2"><img src="demo/m-fold.webp" alt="" loading="lazy"></div>
-      </div><b>폴더블·태블릿 지원</b><span>갤럭시 Z 폴드를 펼치면 넓어진 화면에 맞춰 패널이 다시 배치됩니다. 플립과 태블릿도 지원합니다.</span></div>
+        <div class="dev wide2 swap"><img src="demo/m-fold.webp" alt="펼친 화면 전체에 패널" loading="lazy"><img src="demo/m-fold-split.webp" alt="위에는 패널, 아래에는 게임" loading="lazy"><span class="swaptag"><i>앱 크게</i><i>위 앱 · 아래 게임</i></span></div>
+      </div><b>폴더블·태블릿 지원</b><span>갤럭시 Z 폴드를 펼치면 패널을 크게 보거나, 위에는 패널·아래에는 게임을 두고 함께 쓸 수 있습니다. 플립과 태블릿도 지원합니다.</span></div>
       <div class="mcard"><div class="viz statviz">
         <div><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 19h16" /></svg><em>2MB</em><small>설치 파일</small></div>
         <div><svg viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01M3 3l18 18" /></svg><em>0</em><small>게임 중 통신</small></div>
@@ -153,6 +153,7 @@
       <li><b>2</b><h3>다른 앱 위에 표시 켜기</h3><p>앱을 열면 나오는 안내대로<br>권한 하나만 켜면 됩니다.</p></li>
       <li><b>3</b><h3>롤토체스에서 버블 누르기</h3><p>버블은 끌어서 옮기고,<br>길게 누르면 종료합니다.</p></li>
     </ol>
+    <p class="protect"><b>"유해한 앱 차단됨"</b>이 뜨면 <b>세부정보 더보기 → 무시하고 설치하기</b>를 누르세요.<br>Play 스토어 밖에서 받은 앱에 뜨는 경고입니다. 앱 코드는 GitHub에 모두 공개되어 있습니다.</p>
     <div class="center"><a class="btn big" href="https://github.com/freeworldtft/freeworld-tft/releases/latest/download/FreeWorldTFT.apk">안드로이드 앱 받기</a></div>
   </div></section>
 
@@ -180,6 +181,7 @@
   <!-- 자주 묻는 질문 -->
   <section class="faq"><div class="wrap narrow">
     <h2>자주 묻는 질문</h2>
+    <details><summary>설치할 때 "유해한 앱 차단됨"이 떠요</summary><p>Play 스토어 밖에서 받은 앱이라 Google Play 프로텍트가 띄우는 경고입니다. <b>세부정보 더보기 → 무시하고 설치하기</b>를 누르면 설치됩니다. 앱은 게임 파일이나 개인 정보를 보지 않고, 코드는 <a href="https://github.com/freeworldtft/freeworld-tft">GitHub</a>에 모두 공개되어 있습니다. Play 스토어 출시를 준비하고 있습니다.</p></details>
     <details><summary>게임 중에 데이터를 쓰나요?</summary><p>아니요. 앱을 켤 때 통계 파일 하나만 받고, 게임 중에는 통신하지 않습니다.</p></details>
     <details><summary>게임을 건드리나요?</summary><p>아니요. 게임 파일이나 게임 화면을 읽지 않고, 화면 위에 정보 창을 띄우기만 합니다. 게임 조작도 대신하지 않습니다.</p></details>
     <details><summary>어떤 권한을 쓰나요?</summary><p>'다른 앱 위에 표시'와 알림 두 가지만 씁니다. 알림은 앱이 꺼지지 않게 붙잡아 두는 용도입니다. 연락처나 사진은 보지 않습니다.</p></details>
@@ -198,6 +200,6 @@
   <p><a href="meta.html">PC 통계</a> · <a href="terms.html">이용약관 / Terms</a> · <a href="privacy.html">개인정보처리방침 / Privacy</a> · <a href="stats.html">Riot API 시제품 통계</a> · <a href="https://github.com/freeworldtft/freeworld-tft">GitHub</a></p>
   <p>FreeWorld TFT isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
 </div></footer>
-<script src="home.js?v=20261219e"></script>
+<script src="home.js?v=20261219f"></script>
 </body>
 </html>
