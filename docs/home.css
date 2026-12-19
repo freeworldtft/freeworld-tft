@@ -142,7 +142,7 @@ details li { margin: 3px 0; }
 .thumb.stat div:nth-child(2) em { color: var(--good); }
 .thumb.stat div:nth-child(3) em { color: var(--amber); }
 .thumb.stat small { color: var(--tx2); font-size: .78rem; }
-@media (max-width: 860px) { .mgrid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1100px) { .mgrid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .mgrid { grid-template-columns: 1fr; } .dcap { bottom: 5%; padding: 6px 12px; } }
 .pills li.br { flex-basis: 100%; height: 0; padding: 0; border: 0; margin: -4px 0 0; } .pills li.br::before { content: none; }
 
