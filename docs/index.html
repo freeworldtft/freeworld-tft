@@ -10,8 +10,8 @@
 <meta property="og:description" content="게임을 끄지 않고, 화면 위 버블 하나로 메타 조합·배치·삼신기까지.">
 <meta property="og:image" content="https://freeworldtft.github.io/freeworld-tft/img/icon.png">
 <link rel="icon" href="img/icon.png">
-<link rel="stylesheet" href="style.css?v=20261219a">
-<link rel="stylesheet" href="home.css?v=20261219a">
+<link rel="stylesheet" href="style.css?v=20261219c">
+<link rel="stylesheet" href="home.css?v=20261219c">
 </head>
 <body class="home">
 <header class="top"><div class="wrap">
@@ -30,7 +30,7 @@
         <a class="btn big" href="https://github.com/freeworldtft/freeworld-tft/releases/latest/download/FreeWorldTFT.apk">안드로이드 앱 받기</a>
         <a class="btn ghost big" href="meta.html">PC에서 통계 보기</a>
       </div>
-      <ul class="pills"><li>무료</li><li>광고 없음</li><li>회원가입 없음</li><li>게임 중 통신 없음</li><li>매일 업데이트</li></ul>
+      <ul class="pills"><li>무료</li><li>광고 없음</li><li>회원가입 없음</li><li class="br"></li><li>게임 중 통신 없음</li><li>매일 업데이트</li></ul>
     </div>
     <figure class="phone hero-phone"><div class="screen wide demo" data-demo="hero" role="img" aria-label="게임 위의 강아지 버블을 누르면 메타 조합 패널이 열리는 화면"></div></figure>
   </div></section>
@@ -113,12 +113,35 @@
   <section class="more"><div class="wrap">
     <h2 class="center">이것까지 다 됩니다</h2>
     <div class="mgrid">
-      <div class="mcard"><figure class="thumb"><img src="demo/m-items.webp" alt="아이템 티어 화면" loading="lazy"></figure><b>아이템 티어</b><span>완성·찬란·유물·상징 아이템을 평균 등수 티어로. 재료 조합도 함께 보여 줍니다.</span></div>
-      <div class="mcard"><figure class="thumb"><img src="demo/m-augs.webp" alt="증강 티어 화면" loading="lazy"></figure><b>증강 티어</b><span>실버·골드·프리즘을 색으로 구분하고, 주로 나오는 라운드까지 표시합니다.</span></div>
-      <div class="mcard"><figure class="thumb"><img src="demo/m-emblem.webp" alt="추천 상징 화면" loading="lazy"></figure><b>추천 상징</b><span>조합에 잘 맞는 상징과, 상징을 꼈을 때 달라지는 구성을 보여 줍니다.</span></div>
-      <div class="mcard"><figure class="thumb"><img src="demo/m-counter.webp" alt="카운터 화면" loading="lazy"></figure><b>카운터 조합</b><span>같은 로비에 있으면 내 덱 등수를 떨어뜨리는 조합을 미리 알려 줍니다.</span></div>
-      <div class="mcard"><figure class="thumb fold"><img src="demo/m-fold.webp" alt="폴더블 펼친 화면" loading="lazy"></figure><b>폴더블·태블릿 지원</b><span>갤럭시 Z 폴드·플립의 접힘·펼침, 태블릿 화면 크기에 맞춰 패널이 다시 배치됩니다.</span></div>
-      <div class="mcard"><figure class="thumb stat"><div><em>2MB</em><small>설치 파일</small></div><div><em>0</em><small>게임 중 통신</small></div><div><em>1분</em><small>닫은 뒤 메모리 정리</small></div></figure><b>더 가볍게, 버벅임 없이</b><span>통계는 미리 받아 두고 게임 중에는 통신하지 않습니다. 패널을 닫고 1분이 지나면 메모리까지 비워, 게임에 부담을 주지 않습니다.</span></div>
+      <div class="mcard"><div class="viz tierviz">
+        <div class="trow"><span class="tb s">S</span><div class="ti"><img src="demo/ic/da_bramblevest.webp" alt="덤불 조끼" loading="lazy"><em>덤불 조끼</em><small>3.90</small></div><div class="ti"><img src="demo/ic/da_ionicspark.webp" alt="이온 충격기" loading="lazy"><em>이온 충격기</em><small>3.91</small></div><div class="ti"><img src="demo/ic/da_quicksilver.webp" alt="수은" loading="lazy"><em>수은</em><small>3.94</small></div><div class="ti"><img src="demo/ic/da_archangelsstaff.webp" alt="대천사" loading="lazy"><em>대천사</em><small>3.96</small></div></div>
+        <div class="trow"><span class="tb a">A</span><div class="ti"><img src="demo/ic/da_steadfastheart.webp" alt="굳건한 심장" loading="lazy"><em>굳건한 심장</em><small>3.98</small></div><div class="ti"><img src="demo/ic/da_hextechgunblade.webp" alt="총검" loading="lazy"><em>총검</em><small>4.02</small></div><div class="ti"><img src="demo/ic/da_adaptivehelm.webp" alt="적응형 투구" loading="lazy"><em>적응형 투구</em><small>4.03</small></div><div class="ti"><img src="demo/ic/da_edgeofnight.webp" alt="밤의 끝자락" loading="lazy"><em>밤의 끝자락</em><small>4.03</small></div></div>
+      </div><b>아이템 티어</b><span>어떤 아이템이 실제로 등수를 올려 주는지, 평균 등수로 S·A·B 티어를 매겼습니다.</span></div>
+      <div class="mcard"><div class="viz augviz">
+        <div class="ag silver"><img src="demo/ic/aug-silver.webp" alt="" loading="lazy"><em>실버</em><small>절정</small></div>
+        <div class="ag gold"><img src="demo/ic/aug-gold.webp" alt="" loading="lazy"><em>골드</em><small>반짝이는 것들</small></div>
+        <div class="ag prismatic"><img src="demo/ic/aug-prismatic.webp" alt="" loading="lazy"><em>프리즘</em><small>프리즘 티켓</small></div>
+      </div><b>증강 티어</b><span>실버·골드·프리즘을 색으로 바로 구분하고, 티어와 주로 나오는 라운드를 함께 보여 줍니다.</span></div>
+      <div class="mcard"><div class="viz embviz">
+        <div class="em best"><img src="demo/ic/da_truedamage19_emblem.webp" alt="" loading="lazy"><div><em>트루 데미지 상징</em><small><b>3.50등</b> · <img src="demo/ic/da_evelynn19.webp" alt="" loading="lazy">이블린이 들 때</small></div><i>추천</i></div>
+        <div class="em"><img src="demo/ic/da_bodyguard19_emblem.webp" alt="" loading="lazy"><div><em>경호대 상징</em><small><b>3.57등</b> · <img src="demo/ic/da_gragas19.webp" alt="" loading="lazy">그라가스</small></div></div>
+        <div class="em"><img src="demo/ic/da_kda19_emblem.webp" alt="" loading="lazy"><div><em>K/DA 상징</em><small><b>3.76등</b> · <img src="demo/ic/da_qiyana19.webp" alt="" loading="lazy">키아나</small></div></div>
+      </div><b>추천 상징</b><span>상징이 나왔을 때 어떤 특성을 누구에게 들려야 등수가 오르는지 알려 줍니다.</span></div>
+      <div class="mcard"><div class="viz ctrviz">
+        <div class="side"><small>내 덱</small><div class="us"><img src="demo/ic/da_qiyana19.webp" alt="" loading="lazy"><img src="demo/ic/da_evelynn19.webp" alt="" loading="lazy"><img src="demo/ic/da_ekko19.webp" alt="" loading="lazy"></div><em>무법자 키아나</em></div>
+        <div class="vs"><b>VS</b><span>+0.37등</span></div>
+        <div class="side bad"><small>같은 로비에 있으면</small><div class="us"><img src="demo/ic/da_seraphine19_indie.webp" alt="" loading="lazy"><img src="demo/ic/da_neeko19.webp" alt="" loading="lazy"><img src="demo/ic/da_akalikda19.webp" alt="" loading="lazy"></div><em>K/DA 세라핀</em></div>
+      </div><b>카운터 조합</b><span>같은 로비에 있으면 내 덱의 평균 등수를 떨어뜨리는 조합을 미리 보여 줍니다.</span></div>
+      <div class="mcard"><div class="viz foldviz">
+        <div class="dev narrow"><img src="demo/list.webp" alt="" loading="lazy"></div>
+        <div class="arrow">펼치면<br>➜</div>
+        <div class="dev wide2"><img src="demo/m-fold.webp" alt="" loading="lazy"></div>
+      </div><b>폴더블·태블릿 지원</b><span>갤럭시 Z 폴드를 펼치면 넓어진 화면에 맞춰 패널이 다시 배치됩니다. 플립과 태블릿도 지원합니다.</span></div>
+      <div class="mcard"><div class="viz statviz">
+        <div><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 19h16" /></svg><em>2MB</em><small>설치 파일</small></div>
+        <div><svg viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01M3 3l18 18" /></svg><em>0</em><small>게임 중 통신</small></div>
+        <div><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" /></svg><em>1분</em><small>닫은 뒤 메모리 정리</small></div>
+      </div><b>더 가볍게, 버벅임 없이</b><span>통계는 미리 받아 두고 게임 중에는 통신하지 않습니다. 패널을 닫고 1분이 지나면 메모리까지 비웁니다.</span></div>
     </div>
   </div></section>
 
@@ -175,6 +198,6 @@
   <p><a href="meta.html">PC 통계</a> · <a href="terms.html">이용약관 / Terms</a> · <a href="privacy.html">개인정보처리방침 / Privacy</a> · <a href="stats.html">Riot API 시제품 통계</a> · <a href="https://github.com/freeworldtft/freeworld-tft">GitHub</a></p>
   <p>FreeWorld TFT isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
 </div></footer>
-<script src="home.js?v=20261219a"></script>
+<script src="home.js?v=20261219c"></script>
 </body>
 </html>

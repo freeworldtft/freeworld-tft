@@ -11,7 +11,7 @@
     hero: { base: "h0", seq: [
       ["wait", 600], ["ring", .035, .06, .055, .125], ["cap", "게임 위의 강아지 버블을 누르면"], ["wait", 900], ["tap", .061, .123], ["ring"],
       ["pop", "h1", .061, .123], ["cap", "메타 조합이 바로 열립니다"], ["wait", 900],
-      ["ring", .105, .33, .69, .14], ["cam", 1.3, .45, .4], ["cap", "지금 1등 조합 · 평균 등수 · 순방 확률"], ["wait", 1900],
+      ["cam", 1.25, .45, .42], ["ring", .105, .34, .69, .158], ["cap", "지금 1등 조합 · 평균 등수 · 순방 확률"], ["wait", 1900],
       ["ring"], ["cam", ...FULL], ["cap"], ["wait", 500], ["tap", .769, .094], ["img", "h0"], ["wait", 300],
     ] },
     // 01: 평균 등수 칸을 짚고, 조합표를 빠르게 넘김
@@ -21,8 +21,8 @@
     detail: { base: "list", seq: [
       ["wait", 500], ["ring", .01, .355, .975, .155], ["cap", "조합을 누르면"], ["wait", 500], ["tap", .366, .444], ["ring"], ["img", "d1"],
       ["cam", 1.7, .85, .44], ["ring", .585, .27, .35, .38], ["cap", "① 추천 배치"], ["wait", 1300],
-      ["cam", 1.7, .85, .74], ["ring", .55, .655, .385, .17], ["cap", "② 몇 라운드에 레벨업 · 레벨별 리롤 횟수"], ["wait", 1700],
-      ["cam", 1.7, .85, .93], ["ring", .55, .835, .385, .13], ["cap", "③ 공동 선택에서 먼저 집을 아이템"], ["wait", 1400],
+      ["cam", 1.55, .95, .74], ["ring", .55, .655, .43, .17], ["cap", "② 몇 라운드에 레벨업 · 레벨별 리롤 횟수"], ["wait", 1700],
+      ["cam", 1.7, .85, .96], ["ring", .55, .835, .385, .14], ["cap", "③ 공동 선택에서 먼저 집을 아이템"], ["wait", 1400],
       ["cam", 1.45, .02, .5], ["ring", .01, .255, .58, .085], ["cap", "④ 레벨을 바꾸면"], ["wait", 400], ["tap", .151, .288], ["img", "d2"], ["ring"], ["wait", 300],
       ["tap", .24, .85], ["img", "d3"], ["cam", 1.6, .85, .44], ["ring", .585, .27, .35, .38], ["cap", "배치가 그 구성으로 바로 바뀝니다"], ["wait", 1500],
       ["ring"], ["cam", ...FULL], ["cap"], ["wait", 300], ["tap", .043, .074], ["img", "list"], ["wait", 300],
@@ -30,18 +30,18 @@
     // 03: 베인을 누르고 → 삼신기 1위 → 자주 드는 아이템·베인을 쓰는 덱
     unit: { base: "u0", seq: [
       ["wait", 400], ["ring", .335, .605, .058, .105], ["cap", "베인을 누르면"], ["wait", 800], ["tap", .364, .658], ["ring"], ["img", "u1"],
-      ["cam", 1.45, .08, .42], ["ring", .03, .395, .66, .155], ["cap", "삼신기 1위 · 평균 4.20등 · 3만 판"], ["wait", 1900],
-      ["ring"], ["slide", "u2"], ["cam", 1.4, .08, .45], ["ring", .03, .27, .5, .2], ["cap", "자주 드는 아이템 순위"], ["wait", 1300],
-      ["ring", .03, .53, .66, .3], ["cap", "베인을 쓰는 덱으로 바로 이동"], ["wait", 1400],
+      ["cam", ...FULL], ["ring", .028, .395, .944, .158], ["cap", "삼신기 1위 · 평균 4.20등 · 3만 판"], ["wait", 1900],
+      ["ring"], ["slide", "u2"], ["cam", 1.3, .02, .4], ["ring", .028, .27, .52, .2], ["cap", "자주 드는 아이템 순위"], ["wait", 1300],
+      ["cam", ...FULL], ["ring", .028, .53, .944, .4], ["cap", "베인을 쓰는 덱으로 바로 이동"], ["wait", 1400],
       ["ring"], ["cam", ...FULL], ["cap"], ["wait", 300], ["tap", .043, .072], ["img", "u0"], ["wait", 300],
     ] },
     // 04: 콜라보 챔피언 고르기 → 묶음이 줄어듦 → 그 콜라보로 완성하는 최종 조합
     collab: { base: "c0", seq: [
-      ["wait", 400], ["ring", .005, .1, .99, .2], ["cap", "① 이번 판에 나온 콜라보 챔피언을 고르면"], ["wait", 900],
+      ["wait", 400], ["ring", .005, .095, .99, .235], ["cap", "① 이번 판에 나온 콜라보 챔피언을 고르면"], ["wait", 900],
       ["tap", .218, .277], ["img", "c1"], ["wait", 500], ["tap", .476, .277], ["img", "c2"], ["ring", .005, .38, .99, .3], ["cap", "고른 챔피언이 모두 들어간 묶음만 남고"], ["wait", 1200],
       ["tap", .49, .52], ["ring"], ["img", "c3"], ["wait", 400], ["slide", "c4"],
-      ["cam", 1.25, .02, .55], ["ring", .015, .32, .66, .46], ["cap", "② 그 콜라보로 완성하는 최종 조합을 레벨별로"], ["wait", 1700],
-      ["tap", .39, .47], ["img", "c5"], ["ring", .015, .53, .64, .19], ["cap", "레벨 10 완성 조합 · 평균 2.76등"], ["wait", 2000],
+      ["cam", ...FULL], ["ring", .015, .32, .97, .46], ["cap", "② 그 콜라보로 완성하는 최종 조합을 레벨별로"], ["wait", 1700],
+      ["tap", .39, .47], ["img", "c5"], ["cam", 1.3, .02, .62], ["ring", .015, .53, .66, .19], ["cap", "레벨 10 완성 조합 · 평균 2.76등"], ["wait", 2000],
       ["ring"], ["cam", ...FULL], ["cap"], ["wait", 300], ["tap", .043, .072], ["img", "c0"], ["wait", 300],
     ] },
     // 05: 보상표 4가지를 빠르게 넘김
@@ -70,15 +70,23 @@
     const visible = () => vis ? Promise.resolve() : new Promise((r) => (wake = r));
     new IntersectionObserver(([e]) => { vis = e.isIntersecting; if (vis && wake) { wake(); wake = null; } }, { threshold: .3 }).observe(el);
     if (d.seq) d.seq.forEach((s) => (s[0] === "img" || s[0] === "pop" || s[0] === "slide") && layer(s[1]));
+    let camBusy = false;
     const cam = (s, x, y) => { stage.style.transformOrigin = `${x * 100}% ${y * 100}%`; stage.style.transform = `scale(${s})`; };
     const setRing = (a) => {
-      if (!a || a.length < 4) { ring.classList.remove("on"); return; }
+      if (!a || a.length < 4) { clearTimeout(ring._t); ring.classList.remove("on"); return; }
       Object.assign(ring.style, { left: a[0] * 100 + "%", top: a[1] * 100 + "%", width: a[2] * 100 + "%", height: a[3] * 100 + "%" });
-      ring.classList.remove("on"); void ring.offsetWidth; ring.classList.add("on");
+      ring.classList.remove("on"); void ring.offsetWidth;
+      clearTimeout(ring._t); ring._t = setTimeout(() => { ring.classList.add("on"); placeCap(); }, camBusy ? 120 : 0);
+    };
+    // 자막이 강조 상자를 가리면 자막을 화면 위쪽으로
+    const placeCap = () => {
+      const er = el.getBoundingClientRect(), rr = ring.getBoundingClientRect(), on = ring.classList.contains("on");
+      const capTop = er.bottom - er.height * .07 - 46;
+      cap.classList.toggle("top", on && rr.bottom > capTop && rr.top < er.top + er.height * .5 ? false : on && rr.bottom > capTop);
     };
     const setCap = (t) => {
       if (!t) { cap.classList.remove("on"); return; }
-      cap.classList.remove("on"); void cap.offsetWidth; cap.textContent = t; cap.classList.add("on");
+      cap.classList.remove("on"); void cap.offsetWidth; cap.textContent = t; cap.classList.add("on"); placeCap();
     };
     const swap = (nx, cls) => {
       if (nx === cur) return;
@@ -87,7 +95,7 @@
     };
     const run = async (op, a, b, c, e) => {
       if (op === "wait") await sleep(a);
-      else if (op === "cam") { cam(a, b, c); await sleep(650); }
+      else if (op === "cam") { ring.classList.remove("on"); camBusy = true; cam(a, b, c); await sleep(620); camBusy = false; }
       else if (op === "ring") setRing(a === undefined ? null : [a, b, c, e]);
       else if (op === "cap") setCap(a);
       else if (op === "tap") {
