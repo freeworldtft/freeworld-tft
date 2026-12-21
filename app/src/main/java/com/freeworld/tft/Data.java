@@ -124,6 +124,9 @@ final class Data {
 
     static boolean loaded() { return instance != null; }
 
+    /** 읽어 둔 데이터 (없으면 null, 새로 읽지 않음) */
+    static synchronized Data peek() { return instance; }
+
     /** 새 데이터를 받은 뒤 다음에 패널을 열 때 다시 읽게 함 */
     static synchronized void reset() { instance = null; }
 

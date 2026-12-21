@@ -52,9 +52,8 @@ public class OverlayService extends Service {
         startAsForeground();
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         addBubble();
-        // 데이터는 미리 백그라운드에서 읽어 두면 첫 펼침이 빠릅니다 (한 번만, 이후 작업 없음)
-        new Thread(() -> Data.get(getApplicationContext()), "fw-data").start();
-        ui.postDelayed(releaseData, RELEASE_AFTER_MS); // 켜 놓고 패널을 안 열면 미리 읽은 데이터도 내림
+        // 데이터와 자주 쓰는 아이콘을 미리 백그라운드에서 읽어 두면 버블을 누르자마자 열림 (한 번만, 통신 없음)
+        new Thread(() -> { Data d = Data.get(getApplicationContext()); Icons.warm(d); }, "fw-data").start();
         // 하루 한 번 최신 데이터 확인 (앱을 켤 때만. 패널 사용 중에는 통신하지 않음)
         autoUpdate();
     }
@@ -100,6 +99,7 @@ public class OverlayService extends Service {
     @Override public void onDestroy() {
         running = null;
         closePanel();
+        if (hidden != null) { hidden.close(); hidden = null; }
         hideQuitMenu();
         try { if (bubble != null) wm.removeView(bubble); } catch (Exception ignored) {}
         try { if (closeTarget != null && closeTarget.getParent() != null) wm.removeView(closeTarget); } catch (Exception ignored) {}
@@ -435,25 +435,33 @@ public class OverlayService extends Service {
 
     void togglePanel() { if (panel != null) closePanel(); else openPanel(); }
 
-    // 패널을 닫고 1분 동안 다시 열지 않으면 통계 데이터와 아이콘을 메모리에서 내림 (게임에 메모리를 돌려줌)
-    // 다시 열면 0.3초 정도 "불러오는 중"이 보인 뒤 그대로 이어서 씀
-    private final Runnable releaseData = () -> { if (panel == null) { Data.reset(); Icons.trim(); } };
-    private static final long RELEASE_AFTER_MS = 60_000;
+    // 닫은 패널은 버리지 않고 화면에서만 내려 둠: 다시 누르면 새로 만들지 않고 바로 보여 줌
+    // (데이터·아이콘도 메모리에 그대로 두어 '불러오는 중' 없이 열림. 시스템이 메모리가 정말 모자라다고 할 때만 내림)
+    private Panel hidden;
 
     void openPanel() {
         if (panel != null || bubble == null) return;
-        ui.removeCallbacks(releaseData);
+        if (hidden != null) { panel = hidden; hidden = null; panel.show(); return; }
         panel = new Panel(this);
         panel.open();
     }
 
     void closePanel() {
         if (panel == null) return;
-        panel.close();
+        panel.hide();
+        hidden = panel;
         panel = null;
-        Icons.trim(); // 패널을 닫으면 아이콘 메모리를 비워 게임에 메모리를 양보
         Prefs.save();
-        ui.removeCallbacks(releaseData);
-        ui.postDelayed(releaseData, RELEASE_AFTER_MS);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // 기기 메모리가 매우 부족할 때만: 닫혀 있는 패널과 데이터를 내려 게임에 양보 (다음에 열 때 다시 읽음)
+        if (panel == null && (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE)) {
+            if (hidden != null) { hidden.close(); hidden = null; }
+            Data.reset();
+            Icons.trim();
+        }
     }
 }

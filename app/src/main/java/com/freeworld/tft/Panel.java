@@ -42,7 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** 게임 위에 뜨는 패널. 열 때 만들고 닫으면 통째로 버립니다. */
+/** 게임 위에 뜨는 패널. 처음 열 때 만들고, 닫으면 화면에서만 내려 두었다가 다시 열 때 그대로 보여 줍니다. */
 final class Panel {
     private final OverlayService svc;
     private final Context ctx;
@@ -110,8 +110,33 @@ final class Panel {
 
     void close() {
         hideKeyboard();
-        try { if (root != null) wm.removeView(root); } catch (Exception ignored) {}
+        try { if (root != null && root.isAttachedToWindow()) wm.removeView(root); } catch (Exception ignored) {}
         root = null;
+    }
+
+    private float drawnDensity;
+
+    /** 닫기: 만든 화면은 그대로 두고 창에서만 뗌 */
+    void hide() {
+        hideKeyboard();
+        try { if (root != null && root.isAttachedToWindow()) wm.removeView(root); } catch (Exception ignored) {}
+    }
+
+    /** 다시 열기: 버블 위치·화면 방향에 맞춰 붙이고, 바뀐 게 있을 때만 다시 그림 */
+    void show() {
+        if (root == null) { open(); return; }
+        int old = widthDp; boolean oldShort = shortH();
+        computeLayout();
+        try { wm.addView(root, lp); } catch (Exception e) { root = null; open(); return; }
+        Data cur = Data.peek();
+        if (cur == null) { // 메모리 부족으로 내려졌거나 새 데이터를 받음: 다시 읽음
+            setContent(Ui.text(ctx, "  데이터 불러오는 중...", 13, Ui.TX2, false));
+            new Thread(() -> {
+                Data d = Data.get(ctx.getApplicationContext());
+                main.post(() -> { if (root != null) { data = d; dict = null; render(); } });
+            }).start();
+        } else if (cur != data) { data = cur; dict = null; render(); }
+        else if (Math.abs(old - widthDp) > 20 || oldShort != shortH() || drawnDensity != Ui.density) render();
     }
 
     /** 패널이 열린 동안 새 데이터를 받았으면 바로 다시 그림 */
@@ -211,6 +236,8 @@ final class Panel {
 
     void render() {
         if (root == null || data == null) return;
+        drawnDensity = Ui.density;
+        long t0 = android.os.SystemClock.uptimeMillis();
         hideKeyboard();
         data.applyRank(Prefs.rank); // 고른 통계 티어 적용 (같으면 아무것도 안 함)
         if ("detail".equals(Prefs.screen) && Prefs.compId != null && data.byId.containsKey(Prefs.compId)) renderDetail();
@@ -218,6 +245,7 @@ final class Panel {
         else if ("unit".equals(Prefs.screen) && Prefs.unitPick != null && data.units.containsKey(Prefs.unitPick)) renderUnit();
         else if ("settings".equals(Prefs.screen)) renderSettings();
         else { Prefs.screen = "list"; renderList(); }
+        android.util.Log.i("FWPerf", "render " + Prefs.screen + " " + (android.os.SystemClock.uptimeMillis() - t0) + "ms");
     }
 
     // ================= 공통 =================

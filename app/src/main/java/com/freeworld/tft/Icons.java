@@ -15,8 +15,8 @@ import java.util.Set;
 final class Icons {
     private static AssetManager am;
     private static java.io.File dl; // 내려받은 아이콘 폴더
-    private static final Set<String> missing = new HashSet<>();
-    private static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    private static final Set<String> missing = java.util.Collections.synchronizedSet(new HashSet<>());
+    private static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(12 * 1024 * 1024) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
 
@@ -92,4 +92,13 @@ final class Icons {
     private static int[] rgb(int c) { return new int[]{(c >> 16) & 255, (c >> 8) & 255, c & 255}; }
 
     static void trim() { cache.evictAll(); }
+
+    /** 조합 목록에 바로 보이는 유닛·아이템 아이콘을 백그라운드에서 미리 풀어 둠 (탭을 처음 열 때 버벅임 방지) */
+    static void warm(Data d) {
+        if (d == null) return;
+        try {
+            for (String api : new java.util.ArrayList<>(d.units.keySet())) get('u', api);
+            for (String api : new java.util.ArrayList<>(d.items.keySet())) get('i', api);
+        } catch (Exception ignored) {}
+    }
 }
