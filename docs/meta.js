@@ -1,4 +1,4 @@
-// FreeWorld TFT 웹 통계 보기 – 앱과 같은 data.json 을 읽어 브라우저에서 그림
+// 롤체버블 웹 통계 보기 – 앱과 같은 data.json 을 읽어 브라우저에서 그림
 "use strict";
 const BASE = "https://raw.githubusercontent.com/freeworldtft/freeworld-tft/data/";
 const qs = new URLSearchParams(location.search);

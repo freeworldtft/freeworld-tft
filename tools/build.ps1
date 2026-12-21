@@ -31,7 +31,7 @@ $bundletool = Join-Path $root "tools\bundletool.jar"   # github.com/google/bundl
 $date = (Get-Content (Join-Path $app "data.properties") | Where-Object { $_ -like "dataDate=*" }) -replace "dataDate=", ""
 $valuesDir = Join-Path $app "src\main\res\values"
 $buildTime = Get-Date -Format "yyMMdd_HHmm"   # 앱 안 설정에 보이는 빌드 시각 (예: 261217_1301)
-$strings = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<resources>`n    <string name=`"app_name`">FreeWorld TFT</string>`n    <string name=`"build_time`">$buildTime</string>`n</resources>`n"
+$strings = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<resources>`n    <string name=`"app_name`">롤체버블</string>`n    <string name=`"build_time`">$buildTime</string>`n</resources>`n"
 [IO.File]::WriteAllText((Join-Path $valuesDir "strings.xml"), $strings, (New-Object Text.UTF8Encoding $false))
 $versionCode = [int](Get-Date -Format "yyMMddHH")   # 앱 버전 번호 (예: 26121715). 배포할 때마다 커져야 함
 

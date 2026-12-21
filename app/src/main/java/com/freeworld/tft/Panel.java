@@ -469,7 +469,7 @@ final class Panel {
         // 머리줄: 이름 + 패치/갱신일
         LinearLayout h = header();
         LinearLayout tt = Ui.col(ctx);
-        tt.addView(Ui.line(ctx, "FreeWorld TFT", 16, Ui.TX, true));
+        tt.addView(Ui.line(ctx, "롤체버블", 16, Ui.TX, true));
         String sub = (data.patch.isEmpty() ? "" : data.patch + " 패치 · ") + data.dateTime() + " 갱신";
         TextView st = Ui.line(ctx, sub, 11.5f, Ui.TX2, false);
         st.setPadding(0, Ui.dp(3), 0, 0);
@@ -2472,7 +2472,7 @@ final class Panel {
 
         // 제작자 한마디: 데이터 갱신 때 서버(creator.json)에서 바뀜. 나중에 후원 안내 등을 넣을 자리
         String cm = usp.getString("creatorText", "");
-        if (cm.isEmpty()) cm = "FreeWorld TFT를 써 주셔서 고맙습니다.\n불편한 점이나 바라는 기능은 커뮤니티 글 댓글로 알려 주세요.";
+        if (cm.isEmpty()) cm = "롤체버블을 써 주셔서 고맙습니다.\n불편한 점이나 바라는 기능은 커뮤니티 글 댓글로 알려 주세요.";
         LinearLayout fq = card(b, "자주 묻는 질문", null);
         fq.addView(faq("데이터는 언제 바뀌나요?", "매일 자정(한국 시간)에 새 통계가 만들어지고, 앱을 켤 때 새 데이터가 있으면 자동으로 받아 옵니다. 바로 받고 싶으면 위의 '지금 확인'을 누르세요."));
         fq.addView(faq("게임 중에 데이터를 쓰나요?", "아니요. 앱을 켤 때만 통계 파일 하나를 받고, 게임 중에는 통신하지 않습니다."));

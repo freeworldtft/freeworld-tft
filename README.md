@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/banner.webp" alt="FreeWorld TFT · 롤토체스 모바일 무료 오버레이" width="100%">
+  <img src="docs/readme/banner.webp" alt="롤체버블 · 롤토체스 메타 덱 추천 무료 오버레이" width="100%">
 </p>
 
 <p align="center">
@@ -81,4 +81,4 @@ powershell -File tools/build.ps1    # APK 빌드 (JDK 17, Android SDK 필요)
 
 개인이 만든 팬 프로젝트입니다. 의견·오류 제보: freeworldtft@gmail.com
 
-FreeWorld TFT isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+Rolche Bubble isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
