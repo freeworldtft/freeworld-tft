@@ -23,3 +23,8 @@ tools/riot-cache/
 tools/riot-out/
 
 .claude/
+
+# AAB 제작 도구 (내려받아 씀)
+tools/bundletool.jar
+*.aab
+*.apks
