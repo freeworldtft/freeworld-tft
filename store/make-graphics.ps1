@@ -45,8 +45,8 @@ function Text($s, $size, $hex, $bold) {
     $tf = New-Object Windows.Media.Typeface((New-Object Windows.Media.FontFamily("Malgun Gothic")), [Windows.FontStyles]::Normal, $(if ($bold) { [Windows.FontWeights]::Bold } else { [Windows.FontWeights]::Normal }), [Windows.FontStretches]::Normal)
     New-Object Windows.Media.FormattedText($s, $culture, [Windows.FlowDirection]::LeftToRight, $tf, $size, (Brush $hex), 1.0)
 }
-$dc.DrawText((Text "FreeWorld TFT" 66 "#FFFFFF" $true), (New-Object Windows.Point(470, 135)))
-$dc.DrawText((Text "롤체 모바일 메타 오버레이" 38 "#C9D6F2" $true), (New-Object Windows.Point(474, 232)))
+$dc.DrawText((Text "롤체버블" 72 "#FFFFFF" $true), (New-Object Windows.Point(470, 135)))
+$dc.DrawText((Text "롤토체스 메타 덱 추천" 38 "#C9D6F2" $true), (New-Object Windows.Point(474, 232)))
 $dc.DrawText((Text "덱 · 배치 · 아이템 · 증강 티어를 게임 위에서" 24 "#A4A9B4" $false), (New-Object Windows.Point(476, 300)))
 $dc.DrawText((Text "광고 없음  ·  매일 자동 갱신  ·  가벼움" 25 "#6FD66B" $true), (New-Object Windows.Point(476, 344)))
 $dc.Close()
