@@ -28,3 +28,6 @@ tools/riot-out/
 tools/bundletool.jar
 *.aab
 *.apks
+tools/pepk.jar
+tools/encryption_public_key.pem
+tools/pepk-output.zip
