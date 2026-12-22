@@ -220,6 +220,43 @@ async function main() {
       ((seen[key] ||= {})[c] = (seen[key][c] || 0) + o.count);
     }
   }
+  // 챔피언 수가 아니라 별 레벨 합 등으로 켜지는 특성(K/DA, 콜라보)을 데이터로 찾음:
+  // 켜진 판의 절반 이상에서 '필요 인원'이 실제 챔피언 수보다 크면 인원으로 세는 특성이 아님.
+  // 이런 특성은 상징 판별에 쓰면 안 되고, 켜졌는지에 따라 같은 구성을 둘로 나눠서도 안 됨
+  const notByCount = new Set();
+  {
+    const tot = {}, lack = {};
+    for (const key in seen) {
+      const m = key.match(/^(.*)_(\d+)$/), need = (traitBy[m[1]]?.effects || [])[+m[2] - 1]?.minUnits || 0;
+      if (need < 1) continue;
+      for (const c in seen[key]) { tot[m[1]] = (tot[m[1]] || 0) + seen[key][c]; if (+c < need) lack[m[1]] = (lack[m[1]] || 0) + seen[key][c]; }
+    }
+    for (const t in lack) if (lack[t] / tot[t] > 0.5) notByCount.add(t);
+  }
+  console.log("\n  챔피언 수로 세지 않는 특성: " + [...notByCount].map((t) => traitBy[t]?.name || t).join(", "));
+  const hasEmblem = new Set(lookup.items.filter(isEmblem).flatMap((i) => [i.apiName.replace(/_Emblem$/, ""), ...(i.associatedTraits || [])]).map((x) => x.toLowerCase()));
+  // 레벨만큼의 자리를 정확히 채운 구성만 씀. 내셔 남작은 2칸을 차지함
+  const slots = (us) => us.reduce((n, u) => n + (u === "DA_BaronNashor19" ? 2 : 1), 0);
+  const isChamp = (u) => unitBy[u] && unitBy[u].cost > 0; // 소환물(지옥의 우상 등)은 빼고 셈
+  const okBoard = (us, lv) => us.length > 0 && new Set(us).size === us.length && slots(us) === +lv; // 챔피언 복제 등으로 중복된 판은 제외
+  // 배치 칸: 1~7 맨 뒷줄 … 22~28 맨 앞줄. 조합 안의 기록이 없으면 모든 조합의 기록, 그것도 없으면 사거리로 줄을 정함
+  const gpos = {};
+  for (const id of ids) for (const u in dets[id].positioning?.units || {}) for (const p of dets[id].positioning.units[u].positions || []) {
+    const c = +p.cell.split("_")[1]; (gpos[u] ||= {})[c] = (gpos[u][c] || 0) + p.count;
+  }
+  const cellsOf = (u, own) => {
+    const out = [...own];
+    const add = (c) => { if (c >= 1 && c <= 28 && !out.includes(c)) out.push(c); };
+    if (!out.length) for (const [c] of Object.entries(gpos[u] || {}).sort((a, b) => b[1] - a[1]).slice(0, 4)) add(+c);
+    if (!out.length) add((unitBy[u]?.stats?.range || 1) <= 2 ? 25 : 4);
+    // 선호 칸이 다른 챔피언과 겹쳐도 빠지지 않게, 첫 선호 칸에서 가까운 칸을 이어 붙임 (같은 줄 먼저)
+    const f = out[0] - 1, fr = Math.floor(f / 7), fc = f % 7;
+    [...Array(28).keys()].sort((a, b) => {
+      const d = (x) => Math.abs(Math.floor(x / 7) - fr) * 10 + Math.abs((x % 7) - fc);
+      return d(a) - d(b);
+    }).forEach((c) => add(c + 1));
+    return out.slice(0, 13);
+  };
   const needUnits = (trait, lv) => {
     const known = (traitBy[trait]?.effects || [])[lv - 1]?.minUnits || 0;
     if (known > 0) return known;
@@ -263,16 +300,25 @@ async function main() {
       if (!b.buildName || b.buildName.length === 0 || b.buildName.some((x) => NOT_RECOMMENDED.has(x))) continue;
       (builds[b.unit] ||= []).push(b);
     }
+    // 추천 아이템: 원본이 이 조합의 대표로 고른 챔피언별 빌드 (보통 4명). 그 빌드를 맨 앞에 둠
+    const rec = [], recBuild = {};
+    for (const b of cd.builds || []) {
+      if (recBuild[b.unit] || !unitBy[b.unit] || !b.buildName?.length || b.buildName.some((x) => NOT_RECOMMENDED.has(x))) continue;
+      recBuild[b.unit] = b; rec.push(U(b.unit)); builds[b.unit] ||= [];
+    }
     const buildOut = {};
     for (const u in builds) {
-      buildOut[U(u)] = builds[u].sort((a, b) => b.count - a.count).slice(0, 3)
-        .map((b) => ({ i: b.buildName.map(I), avg: r2(b.avg), n: b.count }));
+      // 3개를 다 채운 빌드를 먼저, 그다음 많이 쓰인 순
+      const key = (b) => [...b.buildName].sort().join("|");
+      const top = builds[u].sort((a, b) => (b.buildName.length === 3) - (a.buildName.length === 3) || b.count - a.count);
+      const r = recBuild[u], list = r ? [r, ...top.filter((b) => key(b) !== key(r))] : top;
+      buildOut[U(u)] = list.slice(0, 4).map((b) => ({ i: b.buildName.map(I), avg: r2(b.avg), n: b.count }));
     }
     // 캐리 순서 (빌드 등장 순)
     const carryOrder = [...new Set((cd.builds || []).map((b) => b.unit))];
 
     // 대표 유닛
-    let units = splitList(cd.units_string, ",");
+    let units = [...new Set(splitList(cd.units_string, ","))];
     const unitCost = (u) => (unitBy[u] ? unitBy[u].cost : 0);
     units.sort((a, b) => unitCost(b) - unitCost(a));
     units.sort((a, b) => { const ia = carryOrder.indexOf(a), ib = carryOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
@@ -289,7 +335,8 @@ async function main() {
     // 초반 (레벨 4~7) – 라운드 승률 포함
     const early = {};
     for (const lv in det.early_options || {}) {
-      early[lv] = det.early_options[lv].slice(0, 6).map((o) => ({ u: splitList(o.unit_list, "&").map(U), avg: r2(o.avg), win: r3(o.win), n: o.count }));
+      const es = det.early_options[lv].map((o) => ({ us: splitList(o.unit_list, "&").filter(isChamp), o })).filter((x) => okBoard(x.us, lv));
+      if (es.length) early[lv] = es.slice(0, 6).map(({ us, o }) => ({ u: us.map(U), avg: r2(o.avg), win: r3(o.win), n: o.count }));
     }
     // 레벨별 선택지 (7~10) – 사용자 지정용 변형 전부
     const options = {};
@@ -299,15 +346,26 @@ async function main() {
       for (const u of splitList(o.units_list, "&")) for (const t of unitBy[u]?.traitApiNames || []) cnt[t.toLowerCase()] = (cnt[t.toLowerCase()] || 0) + 1;
       const out = [];
       for (const x of splitList(o.traits_list, "&")) {
-        const m = x.match(/^(.*)_(\d+)$/); if (!m || !traitBy[m[1]]) continue;
+        const m = x.match(/^(.*)_(\d+)$/); if (!m || !traitBy[m[1]] || notByCount.has(m[1].toLowerCase())) continue;
         const need = needUnits(m[1], +m[2]);
-        if (need > (cnt[m[1].toLowerCase()] || 0) && need > 1) out.push(canonT(m[1]));
+        if (need > (cnt[m[1].toLowerCase()] || 0) && (need > 1 || hasEmblem.has(m[1].toLowerCase()))) out.push(canonT(m[1]));
       }
       return out;
     };
     for (const lv in det.options || {}) {
-      const arr = det.options[lv];
-      if (!arr || !arr.length) continue;
+      // 같은 챔피언 구성인데 별 레벨 때문에(예: 카이사 3성으로 K/DA가 켜진 판) 나뉜 줄은 하나로 합침 (평균은 판수로 가중)
+      const groups = {};
+      for (const o of det.options[lv] || []) {
+        const us = splitList(o.units_list, "&").filter(isChamp);
+        if (!okBoard(us, lv)) continue;
+        const key = [...us].sort().join("&") + "#" + embTraitsOf(o).sort().join("&"); // 챔피언과 상징이 같으면 같은 구성
+        const g = (groups[key] ||= { units_list: us.join("&"), traits_list: o.traits_list, count: 0, ps: 0, top: 0 });
+        g.count += o.count; g.ps += o.avg * o.count;
+        if (o.count > g.top) { g.top = o.count; g.traits_list = o.traits_list; }
+      }
+      const arr = Object.values(groups).filter((g) => g.count >= 10); // 몇 판 안 되는 구성은 평균이 의미 없음
+      for (const g of arr) g.avg = g.ps / g.count;
+      if (!arr.length) continue;
       // 많이 쓰인 순 50개 + 상징 특성마다 8개. 유닛/특성은 전역 번호(uL/tL)로 저장해 용량을 줄임
       const sorted = [...arr].sort((a, b) => b.count - a.count);
       const pick = new Set(sorted.slice(0, 50));
@@ -334,8 +392,11 @@ async function main() {
     for (const lv in det.rerolls || {}) { const r = det.rerolls[lv]; if (+lv >= 4 && r.matches > 0) rerolls[lv] = Math.round((r.rerolls / r.matches) * 10) / 10; }
     // 배치: 유닛별 선호 칸 (상위 4개)
     const pos = {};
-    for (const u in det.positioning?.units || {}) {
-      pos[u] = det.positioning.units[u].positions.slice(0, 4).map((p) => +p.cell.split("_")[1]);
+    {
+      const need = new Set(units);
+      for (const lv in early) for (const o of early[lv]) o.u.forEach((u) => need.add(u));
+      for (const lv in options) for (const o of options[lv]) o.u.forEach((x) => need.add(uL[x]));
+      for (const u of need) pos[u] = cellsOf(u, (det.positioning?.units?.[u]?.positions || []).slice(0, 4).map((p) => +p.cell.split("_")[1]));
     }
     // 초밥집 우선순위: 아이템 사용량을 재료 아이템 단위로 합산
     const comp = {}; let base = 0;
@@ -403,7 +464,7 @@ async function main() {
       situ: situational,
       avg: r2(avg), pick: r2(st ? (st.count / totalGames) * 8 : 0), win: r3(st ? st.win : 0), top4: r3(st ? st.top4 : 0), n: st ? st.count : ov.count || 0, bn: ov.count || 0,
       rk: Object.fromEntries(Object.entries(rankStats).filter(([, v]) => v.m[id]).map(([r, v]) => { const x = v.m[id]; return [r, [r2(x[0]), r2((x[1] / v.tg) * 8), r3(x[2]), r3(x[3]), x[1]]]; })),
-      units, stars, traits, alts, embl, builds: buildOut, early, options, finalLevels, levelUp, rerolls, pos, carousel, topItems, unitStats, traitStats, counters, pro, code,
+      units, stars, traits, alts, embl, rec, builds: buildOut, early, options, finalLevels, levelUp, rerolls, pos, carousel, topItems, unitStats, traitStats, counters, pro, code,
     });
   }
   comps.sort((a, b) => a.avg - b.avg);
@@ -471,6 +532,12 @@ async function main() {
     const x = (u[key] ||= { i: [...b.buildName].sort(), n: 0, ps: 0 });
     x.n += b.count; x.ps += b.avg * b.count;
   }
+  // 아이템 하나씩의 성적: 조합마다 '이 아이템을 든 챔피언' 통계를 합침
+  const single = {};
+  for (const id of ids) for (const x of dets[id].itemNames || []) {
+    if (!itemBy[x.itemNames] || NOT_RECOMMENDED.has(x.itemNames)) continue;
+    for (const y of x.units || []) { const s = ((single[y.units] ||= {})[x.itemNames] ||= { n: 0, ps: 0 }); s.n += y.count; s.ps += y.avg * y.count; }
+  }
   const unitInfo = {};
   for (const [u, info] of Object.entries(unitItems?.units || {})) {
     if (!unitBy[u]) continue;
@@ -480,6 +547,7 @@ async function main() {
     unitInfo[U(u)] = {
       avg: r2(info.avg), pick: r3(info.pick), n: info.count,
       items: (info.items || []).map((x) => x.itemName).filter((x) => itemBy[x] && !NOT_RECOMMENDED.has(x)).slice(0, 8).map(I),
+      single: Object.entries(single[u] || {}).filter(([, s]) => s.n >= 100).sort((a, b) => b[1].n - a[1].n).slice(0, 16).map(([i, s]) => ({ i: I(i), avg: r2(s.ps / s.n), n: s.n })),
       builds,
     };
   }
@@ -526,17 +594,20 @@ async function main() {
     const u = unitBy[a];
     for (const t of u.traitApiNames || []) if (traitBy[t]) usedTraits.add(t);
     unitsOut[a] = { n: u.name, c: u.cost, t: (u.traitApiNames || []).filter((t) => traitBy[t]) };
+    if (u.unlock?.manual_conditions) unitsOut[a].ul = { t: koName(u.unlock.manual_conditions), ...(u.unlock.levelRequired ? { lv: u.unlock.levelRequired } : {}) };
   }
   const traitsOut = {};
   for (const a of usedTraits) {
     const t = traitBy[a]; if (!t) continue;
     let bp = (t.effects || []).map((e) => e.minUnits), stl = (t.effects || []).map((e) => e.style);
     if (!bp.some((x) => x > 0)) { bp = []; stl = []; for (let L = 1; L <= 6 && needUnits(a, L); L++) { bp.push(needUnits(a, L)); stl.push(Math.min(L, 3)); } }
-    traitsOut[a] = { n: koName(t.name), bp, st: stl, ic: (t.icon || "").toLowerCase() };
+    traitsOut[a] = { n: koName(t.name), bp, st: stl, ic: (t.icon || "").toLowerCase(), ...(notByCount.has(a.toLowerCase()) ? { s: 1 } : {}) };
   }
+  // 조합표: 재료 2개로 만드는 아이템은 통계에 없어도 모두 넣음
+  for (const i of lookup.items) if ((i.composition || []).length === 2 && i.composition.every((c) => itemBy[c])) usedItems.add(i.apiName);
   const itemsOut = {};
-  for (const a of usedItems) { const i = itemBy[a]; itemsOut[a] = { n: koName(i.name), cp: (i.composition || []).filter((c) => itemBy[c]), e: isEmblem(i) ? 1 : 0 }; for (const c of itemsOut[a].cp) usedItems.add(c); }
-  for (const a of usedItems) if (!itemsOut[a]) { const i = itemBy[a]; itemsOut[a] = { n: koName(i.name), cp: [], e: isEmblem(i) ? 1 : 0 }; }
+  for (const a of usedItems) { const i = itemBy[a]; itemsOut[a] = { n: koName(i.name), cp: (i.composition || []).filter((c) => itemBy[c]), e: isEmblem(i) ? 1 : 0, ...((i.tags || []).includes("Component") ? { m: 1 } : {}) }; for (const c of itemsOut[a].cp) usedItems.add(c); }
+  for (const a of usedItems) if (!itemsOut[a]) { const i = itemBy[a]; itemsOut[a] = { n: koName(i.name), cp: [], e: isEmblem(i) ? 1 : 0, ...((i.tags || []).includes("Component") ? { m: 1 } : {}) }; }
   const augsOut = {};
   for (const a of usedAugs) if (augBy[a]) augsOut[a] = { n: (() => { let n = koName(augBy[a].name); const m = a.match(/(Plus)+$/i); if (m && !n.endsWith("+")) n += "+".repeat(m[0].length / 4); return n; })(), ic: (augBy[a].icon || "").toLowerCase(), t: augTier[a] || "", r: (augBy[a].rarity || "").toLowerCase() };
 

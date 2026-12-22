@@ -22,12 +22,12 @@ import java.util.TreeMap;
 
 /** assets/data.json 을 한 번 읽어 가벼운 객체로 바꿔 둡니다. */
 final class Data {
-    static final class Unit { String api, name; int cost; String[] traits; }
-    static final class Trait { String api, name; int[] bp, st; }
-    static final class Item { String api, name; String[] cp; boolean emblem; }
+    static final class Unit { String api, name; int cost; String[] traits; String unlock; int unlockLv; }
+    static final class Trait { String api, name; int[] bp, st; boolean byStar; }
+    static final class Item { String api, name; String[] cp; boolean emblem, component; }
     static final class Aug { String api, name, tier, rarity; }
     static final class Emb { String item, trait; float p, avg; int n; Stat[] holders; }
-    static final class UnitInfo { float avg, pick; int n; String[] items; Build[] builds; }
+    static final class UnitInfo { float avg, pick; int n; String[] items; Build[] builds; Build[] single; }
     static final class ItemTier { String item, cat, tier; float avg, top4, win, f; int n; String[] units; }
     static final class AugTier { String aug, tier, rarity; String[] rounds, tags; }
     static final class CollabLv { int lv, n; float avg; String[] u; float[] f; }
@@ -43,6 +43,7 @@ final class Data {
     static final class Comp {
         String id, tier, name, lvl, diff, heroAug, code;
         String[] emblems, units, stars;
+        Set<String> rec;                                // 추천 아이템을 보여 줄 챔피언 (옛 데이터에는 없음 = null)
         String[] traitApi; int[] traitLv;
         boolean situ;
         float avg, pick, win, top4; int n, bn;
@@ -181,18 +182,20 @@ final class Data {
         for (Iterator<String> it = u.keys(); it.hasNext(); ) {
             String k = it.next(); JSONObject o = u.getJSONObject(k);
             Unit x = new Unit(); x.api = k; x.name = o.optString("n"); x.cost = o.optInt("c"); x.traits = strs(o.optJSONArray("t"));
+            JSONObject ul = o.optJSONObject("ul");
+            if (ul != null) { x.unlock = ul.optString("t"); x.unlockLv = ul.optInt("lv"); }
             d.units.put(k, x);
         }
         JSONObject t = root.getJSONObject("traits");
         for (Iterator<String> it = t.keys(); it.hasNext(); ) {
             String k = it.next(); JSONObject o = t.getJSONObject(k);
-            Trait x = new Trait(); x.api = k; x.name = o.optString("n"); x.bp = ints(o.optJSONArray("bp")); x.st = ints(o.optJSONArray("st"));
+            Trait x = new Trait(); x.api = k; x.name = o.optString("n"); x.bp = ints(o.optJSONArray("bp")); x.st = ints(o.optJSONArray("st")); x.byStar = o.optInt("s") == 1;
             d.traits.put(k, x);
         }
         JSONObject im = root.getJSONObject("items");
         for (Iterator<String> it = im.keys(); it.hasNext(); ) {
             String k = it.next(); JSONObject o = im.getJSONObject(k);
-            Item x = new Item(); x.api = k; x.name = o.optString("n"); x.cp = strs(o.optJSONArray("cp")); x.emblem = o.optInt("e") == 1;
+            Item x = new Item(); x.api = k; x.name = o.optString("n"); x.cp = strs(o.optJSONArray("cp")); x.emblem = o.optInt("e") == 1; x.component = o.optInt("m") == 1;
             d.items.put(k, x);
         }
         JSONObject ag = root.getJSONObject("augs");
@@ -217,6 +220,7 @@ final class Data {
             c2.emblems = strs(o.optJSONArray("emblems"));
             c2.units = strs(o.optJSONArray("units"));
             c2.stars = strs(o.optJSONArray("stars"));
+            if (o.has("rec")) c2.rec = new HashSet<>(Arrays.asList(strs(o.optJSONArray("rec"))));
             JSONArray tr = o.optJSONArray("traits");
             int tn = tr == null ? 0 : tr.length();
             c2.traitApi = new String[tn]; c2.traitLv = new int[tn];
@@ -336,6 +340,8 @@ final class Data {
             JSONArray bs = o.optJSONArray("builds"); int bn = bs == null ? 0 : bs.length();
             x.builds = new Build[bn];
             for (int j = 0; j < bn; j++) { JSONObject b = bs.getJSONObject(j); Build bd = new Build(); bd.items = strs(b.optJSONArray("i")); bd.avg = (float) b.optDouble("avg"); bd.n = b.optInt("n"); x.builds[j] = bd; }
+            JSONArray sg = o.optJSONArray("single"); x.single = new Build[sg == null ? 0 : sg.length()];
+            for (int j = 0; j < x.single.length; j++) { JSONObject b = sg.getJSONObject(j); Build bd = new Build(); bd.items = new String[]{b.optString("i")}; bd.avg = (float) b.optDouble("avg"); bd.n = b.optInt("n"); x.single[j] = bd; }
             d.unitInfo.put(k, x);
         }
         JSONArray it2 = root.optJSONArray("itemTier");

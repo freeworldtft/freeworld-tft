@@ -233,7 +233,7 @@ function drawComps() {
       <div class="badge t-${c.tier}">${c.tier}</div>
       <div class="nmcol"><div class="nm">${esc(c.name)}</div>
         <div class="tags">${st.pins.includes(c.id) ? '<span class="tag pin">📌 고정</span>' : ""}<span class="tag ac">${lvlKo(c.lvl)}</span><span class="tag ${dc}">${dk}</span>${k ? `<span class="key" data-tip="${esc(k.label)}">${k.html}${esc(k.label.length > 16 ? k.label.split(" · ")[0] : k.label)}</span>` : ""}</div></div>
-      <div class="ucol">${traitChips(c)}<div class="units">${c.units.map((u) => unitHtml(u, { star: stars.has(u), items: (c.builds[u] || [])[0]?.i || [], name: true })).join("")}</div></div>
+      <div class="ucol">${traitChips(c)}<div class="units">${c.units.map((u) => unitHtml(u, { star: stars.has(u), items: (!c.rec || c.rec.includes(u)) && (c.builds[u] || [])[0]?.i || [], name: true })).join("")}</div></div>
       <div class="stats4"><div><b class="${avgCls(c.avg)}">${f2(c.avg)}</b><span>평균 등수</span></div><div><b>${pickPct(c.pick)}</b><span>픽률</span></div><div><b>${pct(c.win)}</b><span>1등</span></div><div><b>${pct(c.top4)}</b><span>순방</span></div></div>
       <div class="chev"><button class="pinbtn${st.pins.includes(c.id) ? " on" : ""}" data-pin="${c.id}" aria-label="고정" data-tip="${st.pins.includes(c.id) ? "고정 풀기" : "맨 위에 고정"}">📌</button>${c.id === openId ? "▲" : "▼"}</div>
     </div>${c.id === openId ? `<div class="cdet" id="cdet">${compPanel(c)}</div>` : ""}</div>`;
@@ -301,7 +301,7 @@ function panelOver(c) {
     rows = (c.options[st.customLv] || []).filter((o) => o.n >= 10 && (!ep || (o.e || []).some((x) => D.tL[x] === ep))).sort((a, b) => a.avg - b.avg).slice(0, 8)
       .map((o, i) => { const us = o.u.map((x) => D.uL[x]).filter(Boolean); return { i, head: optTraits(o), units: us, holder: us.find((u) => hold.includes(u)), big: f2(o.avg), small: `평균 등수 · ${num(o.n)}판`, cls: avgCls(o.avg), emb: (o.e || []).map((x) => D.tL[x]) }; });
   } else {
-    rows = (c.options[st.lv] || []).slice(0, 6).map((o, i) => ({ i, head: optTraits(o), units: o.u.map((x) => D.uL[x]).filter(Boolean), big: f2(o.avg), small: `평균 등수 · ${num(o.n)}판`, cls: avgCls(o.avg), emb: (o.e || []).map((x) => D.tL[x]) }));
+    rows = (c.options[st.lv] || []).slice(0, 6).map((o, i) => ({ i, head: (o.e || []).map((x) => `+${D.traits[D.tL[x]]?.n || ""} 상징 · `).join("") + optTraits(o), units: o.u.map((x) => D.uL[x]).filter(Boolean), big: f2(o.avg), small: `평균 등수 · ${num(o.n)}판`, cls: avgCls(o.avg), emb: (o.e || []).map((x) => D.tL[x]) }));
   }
   const pick = rows.find((r) => r.i === st.pick) || rows[0];
   if (pick && st.lv !== "early") board = pick.units;

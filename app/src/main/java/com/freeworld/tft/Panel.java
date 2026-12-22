@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -118,7 +119,7 @@ final class Panel {
 
     /** 닫기: 만든 화면은 그대로 두고 창에서만 뗌 */
     void hide() {
-        hideKeyboard();
+        hideKeyboard(); closePop();
         try { if (root != null && root.isAttachedToWindow()) wm.removeView(root); } catch (Exception ignored) {}
     }
 
@@ -220,7 +221,151 @@ final class Panel {
         setFocusable(false);
     }
 
+    // ---- 패널 안에 뜨는 작은 창 (아이템 조합법) ----
+
+    private View pop;
+
+    private void closePop() { if (pop != null && root != null) root.removeView(pop); pop = null; }
+
+    private void showPop(View content) {
+        closePop();
+        FrameLayout scrim = new FrameLayout(ctx);
+        scrim.setBackgroundColor(0xB0000000);
+        scrim.setOnClickListener(x -> closePop());
+        ScrollView sv = new ScrollView(ctx);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setBackground(Ui.roundStroke(Ui.CARD, Ui.LN, 12));
+        sv.setClickable(true); // 창 안쪽을 눌러도 닫히지 않게
+        sv.addView(content);
+        int w = Math.min(Ui.dp(380), root.getWidth() > 0 ? root.getWidth() - Ui.dp(24) : Ui.dp(320));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, -2, Gravity.CENTER);
+        p.topMargin = p.bottomMargin = Ui.dp(12);
+        scrim.addView(sv, p);
+        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        pop = scrim;
+    }
+
+    private View iconOf(String item, float size, boolean label) {
+        Widgets.IconRow r = new Widgets.IconRow(ctx, size, label);
+        r.es.add(Widgets.itemEntry(data, item, null));
+        r.pick = this::itemPop;
+        return r;
+    }
+
+    /** 재료 A + 재료 B 줄 */
+    private View recipeRow(Data.Item it) {
+        LinearLayout r = Ui.row(ctx);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(8), Ui.dp(8));
+        r.setBackground(Ui.round(Ui.BG2, 8));
+        for (int k = 0; k < 2; k++) {
+            if (k == 1) r.addView(Ui.line(ctx, "＋", 15, Ui.TX2, true), Ui.margins(Ui.lp(-2, -2), 6, 0, 6, 0));
+            r.addView(iconOf(it.cp[k], 34, false));
+            TextView t = Ui.text(ctx, itemName(it.cp[k]), 12, Ui.TX, true);
+            r.addView(t, Ui.margins(Ui.lpw(0, -2, 1), 6, 0, 0, 0));
+        }
+        return r;
+    }
+
+    /** 아이템을 누르면: 조합법, 재료라면 만들 수 있는 아이템 전부, 성적과 많이 드는 챔피언 */
+    private void itemPop(String api) {
+        Data.Item it = data.items.get(api);
+        if (it == null) return;
+        LinearLayout b = Ui.col(ctx);
+        b.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), Ui.dp(12));
+        LinearLayout h = Ui.row(ctx);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        Widgets.IconRow ic = new Widgets.IconRow(ctx, 40, false);
+        ic.es.add(Widgets.itemEntry(data, api, null));
+        h.addView(ic);
+        LinearLayout nc = Ui.col(ctx);
+        nc.setPadding(Ui.dp(10), 0, Ui.dp(8), 0);
+        nc.addView(Ui.line(ctx, it.name, 15, Ui.TX, true));
+        Data.ItemTier tier = null;
+        for (Data.ItemTier x : data.itemTiers) if (x.item.equals(api)) { tier = x; break; }
+        if (tier != null) {
+            TextView s = Ui.line(ctx, "평균 " + Ui.f2(tier.avg) + "등 · 순방 " + Ui.pct0(tier.top4) + " · 1등 " + Ui.pct0(tier.win), 11.5f, Ui.TX2, false);
+            s.setPadding(0, Ui.dp(3), 0, 0);
+            nc.addView(s);
+        }
+        h.addView(nc, Ui.lpw(0, -2, 1));
+        h.addView(circleBtn("✕", x -> closePop()));
+        b.addView(h);
+        if (it.component) {
+            b.addView(popTitle("만들 수 있는 아이템"));
+            for (String p : parts()) {
+                String made = recipes().get(Widgets.Recipes.key(api, p));
+                if (made == null) continue;
+                LinearLayout r = Ui.row(ctx);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.addView(iconOf(p, 26, false));
+                r.addView(Ui.line(ctx, "→", 13, Ui.TX3, false), Ui.margins(Ui.lp(-2, -2), 7, 0, 7, 0));
+                r.addView(iconOf(made, 30, false));
+                r.addView(Ui.line(ctx, itemName(made), 13, Ui.TX, true), Ui.margins(Ui.lpw(0, -2, 1), 8, 0, 0, 0));
+                r.setOnClickListener(x -> itemPop(made));
+                b.addView(r, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 4));
+            }
+        } else if (it.cp.length == 2) {
+            b.addView(popTitle("조합법"));
+            b.addView(recipeRow(it));
+        } else {
+            Data.Item base = api.endsWith("Radiant") ? data.items.get(api.substring(0, api.length() - 7)) : null;
+            if (base != null && base.cp.length == 2) {
+                b.addView(popTitle("찬란 아이템은 직접 만들 수 없습니다 · 기본 아이템 조합법"));
+                b.addView(recipeRow(base));
+            } else b.addView(popTitle("재료로 만들 수 없는 아이템입니다"));
+        }
+        if (tier != null && tier.units.length > 0) {
+            b.addView(popTitle("많이 드는 챔피언"));
+            Widgets.IconRow ur = new Widgets.IconRow(ctx, 34, true);
+            ur.oneLine = true;
+            for (String u : tier.units) ur.es.add(Widgets.unitEntry(data, u, null, null, null));
+            ur.pick = this::openUnit;
+            b.addView(ur);
+        }
+        showPop(b);
+    }
+
+    private View popTitle(String s) {
+        TextView t = Ui.text(ctx, s, 11.5f, Ui.TX2, true);
+        t.setPadding(0, Ui.dp(12), 0, Ui.dp(6));
+        return t;
+    }
+
+    private Data recipeOf;
+    private Map<String, String> recipeMap;
+    private String[] partList;
+
+    /** "재료|재료" → 완성 아이템 */
+    private Map<String, String> recipes() {
+        if (recipeOf == data) return recipeMap;
+        recipeOf = data;
+        recipeMap = new java.util.HashMap<>();
+        for (Data.Item i : data.items.values()) if (i.cp.length == 2) recipeMap.put(Widgets.Recipes.key(i.cp[0], i.cp[1]), i.api);
+        List<String> order = Arrays.asList("BFSword", "RecurveBow", "NeedlesslyLargeRod", "TearOfTheGoddess", "ChainVest", "NegatronCloak", "GiantsBelt", "SparringGloves", "Spatula", "FryingPan");
+        List<String> ps = new ArrayList<>();
+        for (Data.Item i : data.items.values()) if (i.component) ps.add(i.api);
+        Collections.sort(ps, (x, y) -> {
+            int a = order.indexOf(x.substring(x.lastIndexOf('_') + 1)), c = order.indexOf(y.substring(y.lastIndexOf('_') + 1));
+            return (a < 0 ? 99 : a) - (c < 0 ? 99 : c);
+        });
+        partList = ps.toArray(new String[0]);
+        return recipeMap;
+    }
+
+    private String[] parts() { recipes(); return partList; }
+
+    /** 챔피언 정보 화면으로. 뒤로 가면 보던 화면으로 돌아옴 */
+    private void openUnit(String u) {
+        if (!data.units.containsKey(u)) return;
+        if (!"unit".equals(Prefs.screen)) Prefs.unitBack = "detail".equals(Prefs.screen) ? "detail" : "list";
+        Prefs.unitPick = u; Prefs.screen = "unit"; render();
+    }
+
+    private String unlockText(Data.Unit u) { return (u.unlockLv > 0 ? u.unlockLv + "레벨부터 · " : "") + u.unlock; }
+
     private void setContent(View v) {
+        pop = null;
         root.removeAllViews();
         root.setBackground(Ui.roundStroke((Ui.BG & 0x00FFFFFF) | ((Prefs.opacity * 255 / 100) << 24), Ui.LN, 14));
         root.setClipToOutline(true);
@@ -229,6 +374,8 @@ final class Panel {
 
     private void back() {
         if (focusable) { hideKeyboard(); return; }
+        if (pop != null) { closePop(); return; }
+        if ("unit".equals(Prefs.screen)) { Prefs.screen = Prefs.unitBack; render(); return; }
         if ("list".equals(Prefs.screen)) { svc.closePanel(); return; }
         Prefs.screen = "list";
         render();
@@ -945,7 +1092,7 @@ final class Panel {
             else if (c.situ && !wideRow) h.tags.addView(Ui.tag(ctx, "상황별", Ui.TX2));
             h.units.es.clear();
             Set<String> stars = starSet(c), hl = chipUnits();
-            for (String u : c.units) h.units.es.add(Widgets.unitEntry(data, u, stars, c, hl));
+            for (String u : c.units) { Widgets.IconRow.E ue = Widgets.unitEntry(data, u, stars, c, hl); ue.lock = false; h.units.es.add(ue); }
             h.units.requestLayout();
             h.units.invalidate();
             h.avg.setText(Ui.f2(c.avg));
@@ -1063,13 +1210,31 @@ final class Panel {
     private void renderItemTiers(LinearLayout v) {
         LinearLayout top = Ui.col(ctx);
         top.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(4));
-        top.addView(nameFilter("아이템 이름 검색 (초성 OK)"));
-        String[][] cats = {{"all", "전체"}, {"craft", "완성"}, {"radiant", "찬란"}, {"artifact", "유물"}, {"emblem", "상징"}, {"support", "서포트"}, {"component", "재료"}, {"etc", "기타"}};
+        boolean hasTable = parts().length > 0; // 옛 형식 데이터에는 재료 정보가 없음
+        if (!hasTable && "recipe".equals(Prefs.itemCat)) Prefs.itemCat = "all";
+        boolean table = "recipe".equals(Prefs.itemCat);
+        if (!table) top.addView(nameFilter("아이템 이름 검색 (초성 OK)"));
+        String[][] all = {{"recipe", "조합표"}, {"all", "전체"}, {"craft", "완성"}, {"radiant", "찬란"}, {"artifact", "유물"}, {"emblem", "상징"}, {"support", "서포트"}, {"component", "재료"}, {"etc", "기타"}};
+        String[][] cats = hasTable ? all : Arrays.copyOfRange(all, 1, all.length);
         top.addView(hscroll(chipRow(cats, Prefs.itemCat, i -> Prefs.itemCat = cats[i][0])), Ui.margins(Ui.lp(-1, -2), 0, 6, 0, 0));
-        TextView info = Ui.line(ctx, "평균 등수 순 · 등급은 종류별 순위 (상위 15% S) · " + Data.rankName(data.rank) + " 최근 " + data.days + "일", 11, Ui.TX3, false);
+        TextView info = Ui.line(ctx, table ? "완성 아이템을 누르면 조합법 · 재료를 누르면 만들 수 있는 아이템" : "누르면 조합법 · 평균 등수 순 · 등급은 종류별 순위 (상위 15% S) · " + Data.rankName(data.rank) + " 최근 " + data.days + "일", 11, Ui.TX3, false);
         info.setPadding(Ui.dp(2), Ui.dp(6), 0, 0);
         top.addView(info);
         v.addView(top);
+        if (table) {
+            LinearLayout b = bodyCol();
+            b.setGravity(Gravity.CENTER_HORIZONTAL);
+            b.addView(new Widgets.Recipes(ctx, parts(), recipes(), this::itemPop), Ui.lp(-2, -2));
+            StringBuilder no = new StringBuilder();
+            for (Data.Item i : data.items.values()) if (i.emblem && i.cp.length == 0) no.append(no.length() > 0 ? " · " : "").append(i.name);
+            if (no.length() > 0) b.addView(note("재료로 만들 수 없는 상징: " + no), Ui.margins(Ui.lp(-1, -2), 4, 10, 4, 4));
+            ScrollView ts = new ScrollView(ctx);
+            ts.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            ts.addView(b);
+            v.addView(ts, Ui.lpw(-1, 0, 1));
+            setContent(v);
+            return;
+        }
 
         List<Data.ItemTier> rows = new ArrayList<>();
         ListView lv = new ListView(ctx);
@@ -1119,6 +1284,7 @@ final class Panel {
                 FrameLayout w = new FrameLayout(ctx);
                 w.setPadding(0, 0, 0, Ui.dp(4));
                 w.addView(r);
+                r.setOnClickListener(x -> itemPop(t.item));
                 return w;
             }
         };
@@ -1423,7 +1589,7 @@ final class Panel {
                 }
                 Widgets.IconRow ic = new Widgets.IconRow(ctx, 38, true);
                 ic.es.add(Widgets.unitEntry(data, u, null, null, null));
-                ic.setOnClickListener(x -> { Prefs.unitPick = u; Prefs.screen = "unit"; render(); });
+                ic.setOnClickListener(x -> openUnit(u));
                 fl.addView(ic);
                 shown++;
             }
@@ -1440,7 +1606,7 @@ final class Panel {
         Data.UnitInfo ui = data.unitInfo.get(u);
         LinearLayout v = Ui.col(ctx);
         LinearLayout h = header();
-        h.addView(circleBtn("‹", x -> { Prefs.screen = "list"; render(); }), Ui.margins(Ui.lp(Ui.dp(34), Ui.dp(34)), 0, 0, 8, 0));
+        h.addView(circleBtn("‹", x -> { Prefs.screen = Prefs.unitBack; render(); }), Ui.margins(Ui.lp(Ui.dp(34), Ui.dp(34)), 0, 0, 8, 0));
         Widgets.IconRow ic = new Widgets.IconRow(ctx, 34, false);
         ic.es.add(Widgets.unitEntry(data, u, null, null, null));
         h.addView(ic);
@@ -1457,6 +1623,11 @@ final class Panel {
         v.addView(h);
 
         LinearLayout b = bodyCol();
+        if (du.unlock != null) {
+            LinearLayout uc = card(b, "해금 조건", null);
+            TextView ut = Ui.text(ctx, unlockText(du), 13, Ui.TX, false);
+            uc.addView(ut);
+        }
         if (ui != null) {
             b.addView(statStrip(new String[][]{{Ui.f2(ui.avg), "평균 등수"}, {Ui.pct(ui.pick), "게임당 등장"}, {String.format(Locale.ROOT, "%,d", ui.n), "분석 판수"}},
                     new int[]{Ui.avgColor(ui.avg), Ui.TX, Ui.TX}), Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 8));
@@ -1472,6 +1643,7 @@ final class Panel {
                 // 아이콘 + 아래에 아이템 이름 전체 (아이콘 밑 이름은 잘려서 한 줄로 따로 표시)
                 LinearLayout lc = Ui.col(ctx);
                 Widgets.IconRow ir = new Widgets.IconRow(ctx, 30, false);
+                ir.pick = this::itemPop;
                 StringBuilder names = new StringBuilder();
                 for (String it : bd.items) { ir.es.add(Widgets.itemEntry(data, it, null)); names.append(names.length() > 0 ? " · " : "").append(itemName(it)); }
                 lc.addView(ir);
@@ -1490,7 +1662,13 @@ final class Panel {
                 r.addView(st);
                 bc.addView(r, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 4));
             }
-            if (ui.items.length > 0) {
+            if (ui.single != null && ui.single.length > 0) {
+                LinearLayout ic2 = card(b, "아이템 하나씩 보기", "왼쪽일수록 많이 씀 · 숫자 = 평균 등수");
+                Widgets.IconRow ir = new Widgets.IconRow(ctx, 34, true);
+                for (Data.Build bd : ui.single) { Widgets.IconRow.E e = Widgets.itemEntry(data, bd.items[0], Ui.f2(bd.avg)); e.subColor = Ui.avgColor(bd.avg); ir.es.add(e); }
+                ir.pick = this::itemPop;
+                ic2.addView(ir);
+            } else if (ui.items.length > 0) {
                 LinearLayout ic2 = card(b, "자주 드는 아이템", "왼쪽일수록 많이 씀");
                 Widgets.IconRow ir = new Widgets.IconRow(ctx, 30, true);
                 for (String it : ui.items) ir.es.add(Widgets.itemEntry(data, it, null));
@@ -1810,20 +1988,22 @@ final class Panel {
         // 최종 덱 (별·아이템 포함) + 통계
         LinearLayout deck = wide ? Ui.row(ctx) : Ui.col(ctx);
         deck.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(6));
-        deck.addView(Widgets.units(ctx, data, c.units, 30, true, stars, c, null), wide ? Ui.lpw(0, -2, 1) : Ui.lp(-1, -2));
+        Widgets.IconRow deckRow = Widgets.units(ctx, data, c.units, 30, true, stars, c, null);
+        deckRow.pick = this::openUnit;
+        deck.addView(deckRow, wide ? Ui.lpw(0, -2, 1) : Ui.lp(-1, -2));
         LinearLayout st = Ui.row(ctx);
         st.addView(statMini(Ui.f2(c.avg), "평균 등수", Ui.avgColor(c.avg)));
         st.addView(statMini(Ui.f2(c.pick), "선택률", Ui.TX));
         st.addView(statMini(Ui.pct(c.win), "승률", Ui.TX));
         st.addView(statMini(Ui.pct(c.top4), "순방 확률", Ui.TX));
         deck.addView(st, wide ? Ui.lp(-2, -2) : Ui.margins(Ui.lp(-2, -2), 0, 4, 0, 0));
-        if (!shortH()) v.addView(deck); // 낮은 화면: 덱은 배치판·유닛 탭에서 보이므로 생략
+        if (!shortH()) v.addView(deck); // 낮은 화면: 선택지 탭 목록 맨 위에 넣음 (tabOptions)
 
         // 탭 (밑줄 강조)
         LinearLayout tabs = Ui.row(ctx);
         tabs.setPadding(Ui.dp(4), 0, Ui.dp(4), 0);
         String[][] ts = {{"options", "선택지 & 빠른 시작"}, {"items", "유닛 & 아이템"}, {"traits", "특성 & 통계"},
-                {"pro", "프로 증강 & 팁"}, {"counters", "카운터"}};
+                {"pro", "증강 · 해금 · 팁"}, {"counters", "카운터"}};
         boolean valid = false;
         for (String[] t : ts) if (t[0].equals(Prefs.tab)) valid = true;
         if (!valid) Prefs.tab = "options";
@@ -1895,6 +2075,7 @@ final class Panel {
     private View carouselRow(Data.Comp c, float size) {
         Widgets.IconRow car = new Widgets.IconRow(ctx, size, false);
         for (Data.ItemP p : c.carousel) car.es.add(Widgets.itemEntry(data, p.item, "×" + Math.max(1, Math.round(p.p))));
+        car.pick = this::itemPop;
         return car;
     }
 
@@ -1951,6 +2132,13 @@ final class Panel {
         leftHead.addView(hscroll(lv));
         leftHead.addView(Ui.divider(ctx), Ui.margins(Ui.lp(-1, Math.max(1, Ui.dp(1))), 0, 0, 0, 4));
 
+        if (shortH() && !"custom".equals(Prefs.level)) {
+            // 가로로 든 휴대폰: 위쪽 덱 줄이 없으므로 추천 아이템을 목록 맨 위에 보여 줌
+            left.addView(Ui.line(ctx, "최종 덱 · 추천 아이템", 11.5f, Ui.TX, true), Ui.margins(Ui.lp(-1, -2), 6, 2, 0, 2));
+            Widgets.IconRow dr = Widgets.units(ctx, data, c.units, 30, true, stars, c, null);
+            dr.pick = this::openUnit;
+            left.addView(dr, Ui.margins(Ui.lp(-1, -2), 6, 0, 6, 6));
+        }
         if (!"custom".equals(Prefs.level)) { View er = embRecommend(c); if (er != null) left.addView(er); }
 
         String[] boardUnits = c.units;
@@ -1978,8 +2166,16 @@ final class Panel {
                 Data.Opt o = os[i];
                 final int k = i;
                 boolean on = Prefs.boardPick == i || (Prefs.boardPick < 0 && i == 0);
-                LinearLayout r = optionRow(data.optTraits(o), Widgets.units(ctx, data, o.u, 28, true, stars, null, null),
-                        Ui.f2(o.avg), "평균 등수", on, Ui.avgColor(o.avg));
+                Widgets.IconRow ur = Widgets.units(ctx, data, o.u, 28, true, stars, null, null);
+                StringBuilder title = new StringBuilder();
+                for (String t : o.e) { // 상징을 낀 구성: 이름을 앞에 쓰고, 주로 드는 챔피언에 표시
+                    Data.Trait dt = data.traits.get(t);
+                    if (dt != null) title.append("+").append(dt.name).append(" 상징 · ");
+                    markHolder(c, o, ur, t);
+                }
+                title.append(data.optTraits(o));
+                if (Arrays.asList(o.u).contains("DA_BaronNashor19")) title.append(" · 남작은 2칸");
+                LinearLayout r = optionRow(title.toString(), ur, Ui.f2(o.avg), String.format(Locale.ROOT, "%,d판", o.n), on, Ui.avgColor(o.avg));
                 r.setOnClickListener(x -> { Prefs.boardPick = k; render(); });
                 left.addView(r);
                 if (on) boardUnits = o.u;
@@ -1998,6 +2194,22 @@ final class Panel {
         right.addView(levelUpRow(c), Ui.lp(-1, -2));
         right.addView(smallTitle("공동 선택 우선순위"));
         right.addView(carouselRow(c, 24));
+        LinkedHashSet<String> need = new LinkedHashSet<>(Arrays.asList(boardUnits));
+        need.addAll(Arrays.asList(c.units));
+        boolean first = true;
+        for (String u : need) {
+            Data.Unit du = data.units.get(u);
+            if (du == null || du.unlock == null) continue;
+            if (first) { right.addView(smallTitle("챔피언 해금 조건")); first = false; }
+            LinearLayout r = Ui.row(ctx);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            Widgets.IconRow ui1 = new Widgets.IconRow(ctx, 26, false);
+            ui1.es.add(Widgets.unitEntry(data, u, null, null, null));
+            r.addView(ui1);
+            r.addView(Ui.text(ctx, du.name + " · " + unlockText(du), 11.5f, Ui.TX, false), Ui.margins(Ui.lpw(0, -2, 1), 7, 0, 0, 0));
+            r.setOnClickListener(x -> openUnit(u));
+            right.addView(r, Ui.margins(Ui.lp(-1, -2), 4, 0, 4, 5));
+        }
         String[] topAugs = null;
         for (Data.Pro p : c.pro) if (p.tierLabel.length > 0 && p.tierAugs[0].length > 0) { topAugs = p.tierAugs[0]; break; }
         if (topAugs != null) {
@@ -2054,6 +2266,53 @@ final class Panel {
     }
 
     /** 추천 상징: 이 조합에서 자주 쓰이고(3% 이상) 평균 등수가 좋은 상징 최대 4개. 누르면 사용자 지정 화면에서 그 상징으로 보기 */
+    /** 이 상징을 낀 구성이 있는 레벨. keep 레벨에 있으면 그대로, 없으면 가장 많이 쓴 레벨 (-1 = 어디에도 없음) */
+    private int embLevel(Data.Comp c, String trait, int keep) {
+        int best = -1, bestN = 0;
+        for (Map.Entry<Integer, Data.Opt[]> en : c.options.entrySet()) {
+            int n = 0;
+            for (Data.Opt o : en.getValue()) for (String t : o.e) if (t.equalsIgnoreCase(trait) && o.n >= 10) n += o.n;
+            if (n > 0 && en.getKey() == keep) return keep;
+            if (n > bestN) { bestN = n; best = en.getKey(); }
+        }
+        return best;
+    }
+
+    /** 구성을 따로 모을 수 없는 상징: 이유와, 이 덱에서 누가 들었을 때 어땠는지를 보여 줌 */
+    private View embHolders(Data.Comp c, String trait, Data.Trait dt) {
+        LinearLayout b = Ui.col(ctx);
+        String name = dt == null ? "이" : dt.name;
+        b.addView(note(dt != null && dt.byStar
+                ? name + " 특성은 챔피언 수가 아니라 별 레벨 합으로 켜집니다. 상징을 낀 판과 3성이 많은 판을 기록에서 구분할 수 없어, 구성 대신 상징을 든 챔피언별 성적을 보여 드립니다."
+                : name + " 상징을 낀 구성은 기록이 적어서, 상징을 든 챔피언별 성적을 보여 드립니다."), Ui.margins(Ui.lp(-1, -2), 4, 0, 4, 6));
+        for (Data.Emb e : c.embl) {
+            if (!trait.equalsIgnoreCase(e.trait)) continue;
+            for (Data.Stat h : e.holders) {
+                if (!data.units.containsKey(h.api)) continue;
+                LinearLayout r = Ui.row(ctx);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(Ui.dp(6), Ui.dp(4), Ui.dp(8), Ui.dp(4));
+                r.setBackground(Ui.round(Ui.BG2, 8));
+                Widgets.IconRow ic = new Widgets.IconRow(ctx, 30, false);
+                Widgets.IconRow.E en = Widgets.unitEntry(data, h.api, null, null, null);
+                en.badge = Icons.get('t', e.trait);
+                ic.es.add(en);
+                r.addView(ic);
+                r.addView(Ui.line(ctx, unitName(h.api), 13, Ui.TX, true), Ui.margins(Ui.lpw(0, -2, 1), 8, 0, 0, 0));
+                r.addView(Ui.line(ctx, "사용 " + Ui.pct0(h.p), 11, Ui.TX2, false), Ui.margins(Ui.lp(-2, -2), 0, 0, 10, 0));
+                r.addView(Ui.line(ctx, "평균 " + Ui.f2(h.avg), 13, Ui.avgColor(h.avg), true));
+                r.setOnClickListener(x -> openUnit(h.api));
+                b.addView(r, Ui.margins(Ui.lp(-1, -2), 2, 0, 2, 4));
+            }
+            if (data.items.containsKey(e.item)) {
+                TextView how = Ui.button(ctx, "상징 조합법 보기");
+                how.setOnClickListener(x -> itemPop(e.item));
+                b.addView(how, Ui.margins(Ui.lp(-2, -2), 2, 4, 0, 4));
+            }
+        }
+        return b;
+    }
+
     private View embRecommend(Data.Comp c) {
         if (c.embl == null || c.embl.length == 0) return null;
         List<Data.Emb> list = new ArrayList<>();
@@ -2085,7 +2344,11 @@ final class Panel {
             TextView sub = Ui.line(ctx, Ui.f2(e.avg) + holder, 11, Ui.avgColor(e.avg), false);
             tx.addView(sub);
             cell.addView(tx);
-            cell.setOnClickListener(x -> { Prefs.level = "custom"; Prefs.embPick = e.trait; Prefs.boardPick = -1; render(); });
+            cell.setOnClickListener(x -> {
+                int L = embLevel(c, e.trait, -1);
+                if (L > 0) Prefs.customLv = L;
+                Prefs.level = "custom"; Prefs.embPick = e.trait; Prefs.boardPick = -1; render();
+            });
             row.addView(cell, Ui.margins(Ui.lp(-2, -2), 0, 6, 6, 0));
         }
         box.addView(hscroll(row));
@@ -2159,7 +2422,12 @@ final class Panel {
             TextView f = Ui.line(ctx, Ui.pct(e.p), 10.5f, Ui.TX2, false);
             f.setGravity(Gravity.CENTER);
             col.addView(f, Ui.lp(-2, Ui.dp(16)));
-            col.setOnClickListener(x -> { Prefs.embPick = on ? null : e.trait; Prefs.boardPick = -1; render(); });
+            col.setOnClickListener(x -> { 
+                Prefs.embPick = on ? null : e.trait; Prefs.boardPick = -1;
+                int L = on ? -1 : embLevel(c, e.trait, Prefs.customLv);
+                if (L > 0) Prefs.customLv = L;
+                render();
+            });
             cols.addView(col);
         }
         top.addView(hscroll(cols), Ui.lpw(0, -2, 1));
@@ -2205,8 +2473,16 @@ final class Panel {
             left.addView(r);
             if (on) boardUnits = o.u;
         }
-        if (res.isEmpty()) left.addView(note(pick == null ? "이 레벨의 데이터가 없습니다." : "이 레벨에서 이 상징을 쓴 변형이 충분하지 않습니다. 다른 레벨을 골라 보세요."));
+        Data.Trait pt = pick == null ? null : data.traits.get(pick);
+        if (res.isEmpty() && pick != null && embLevel(c, pick, -1) < 0) left.addView(embHolders(c, pick, pt));
+        else if (res.isEmpty()) left.addView(note(pick == null ? "이 레벨의 데이터가 없습니다." : "이 레벨에는 이 상징을 낀 구성이 적습니다. 다른 레벨을 골라 보세요."));
         return boardUnits;
+    }
+
+    /** 상징을 주로 드는 챔피언에 특성 아이콘을 붙임 */
+    private void markHolder(Data.Comp c, Data.Opt o, Widgets.IconRow row, String trait) {
+        for (Data.Emb e : c.embl) if (trait.equalsIgnoreCase(e.trait)) for (Data.Stat s : e.holders)
+            for (Widgets.IconRow.E x : row.es) if (s.api.equals(x.api)) { if (x.badge == null) x.badge = Icons.get('t', e.trait); return; }
     }
 
     /** 아이콘 줄의 항목이 어떤 유닛인지 (순서가 같음) */
@@ -2219,7 +2495,7 @@ final class Panel {
 
     private View tabItems(Data.Comp c) {
         LinearLayout b = bodyCol();
-        LinearLayout cd = card(b, "유닛별 아이템", "숫자 = 평균 등수 · 사용 비율");
+        LinearLayout cd = card(b, "유닛별 아이템", "숫자 = 평균 등수 · 사용 비율 · 아이템을 누르면 조합법");
         List<String> order = new ArrayList<>(Arrays.asList(c.units));
         for (String u : c.builds.keySet()) if (!order.contains(u)) order.add(u);
         Set<String> stars = starSet(c);
@@ -2233,14 +2509,17 @@ final class Panel {
             r.setGravity(Gravity.TOP);
             Widgets.IconRow ur = new Widgets.IconRow(ctx, 32, true);
             ur.es.add(Widgets.unitEntry(data, u, stars, null, null));
+            ur.pick = this::openUnit;
             r.addView(ur, Ui.lp(Ui.dp(48), -2));
+            boolean isRec = c.rec != null && c.rec.contains(u);
             Widgets.Flow f = new Widgets.Flow(ctx, 12, 6);
             for (Data.Build bd : bs) {
                 LinearLayout one = Ui.col(ctx);
                 Widgets.IconRow ir = new Widgets.IconRow(ctx, 24, false);
                 for (String it : bd.items) ir.es.add(Widgets.itemEntry(data, it, null));
+                ir.pick = this::itemPop;
                 one.addView(ir);
-                TextView t = Ui.line(ctx, Ui.f2(bd.avg) + " · " + Ui.pct0((float) bd.n / c.bn), 11, Ui.avgColor(bd.avg), true);
+                TextView t = Ui.line(ctx, (isRec && bd == bs[0] ? "추천 " : "") + Ui.f2(bd.avg) + " · " + ((float) bd.n / c.bn < 0.01f ? Ui.pct((float) bd.n / c.bn) : Ui.pct0((float) bd.n / c.bn)), 11, Ui.avgColor(bd.avg), true);
                 t.setPadding(0, Ui.dp(2), 0, 0);
                 one.addView(t);
                 f.addView(one);
@@ -2251,6 +2530,7 @@ final class Panel {
         LinearLayout ti = card(b, "핵심 아이템", "숫자 = 게임당 개수");
         Widgets.IconRow top = new Widgets.IconRow(ctx, 28, true);
         for (Data.ItemP p : c.topItems) top.es.add(Widgets.itemEntry(data, p.item, String.format(Locale.ROOT, "%.2f", p.p)));
+        top.pick = this::itemPop;
         ti.addView(top);
         LinearLayout car = card(b, "초밥집 우선순위", "×개수 = 필요한 재료 수");
         car.addView(carouselRow(c, 28));
@@ -2325,48 +2605,94 @@ final class Panel {
 
     // ---- 프로 증강 & 팁 ----
 
+    /** 팁 글의 "- 해금: 케일 (레벨 7)" 줄. 해금 조건 칸에서 자세히 보여 주므로 글에서는 뺌 */
+    private static boolean unlockLine(String l) {
+        String x = l.trim().replaceFirst("^-\\s*", "");
+        return x.startsWith("해금:");
+    }
+
+    /** 이 덱에서 해금이 필요한 챔피언: 최종 덱 + 추천 아이템 챔피언 + 프로 팁에 적힌 챔피언 */
+    private List<String> unlockUnits(Data.Comp c) {
+        LinkedHashSet<String> all = new LinkedHashSet<>(Arrays.asList(c.units));
+        if (c.rec != null) all.addAll(c.rec);
+        List<String> out = new ArrayList<>();
+        Set<String> names = new java.util.HashSet<>();
+        for (String u : all) { Data.Unit du = data.units.get(u); if (du != null && du.unlock != null && names.add(du.name)) out.add(u); }
+        for (Data.Pro p : c.pro) for (String l : p.notes.split("\n")) {
+            if (!l.trim().replaceFirst("^-\\s*", "").startsWith("해금:")) continue;
+            for (Data.Unit du : data.units.values()) {
+                if (du.unlock == null || names.contains(du.name) || !l.contains(du.name)) continue;
+                // 이름이 같은 챔피언(예: 아칼리)이 둘이면 이 덱에서 실제로 쓰는 쪽
+                Data.Unit best = du;
+                for (Data.Unit o : data.units.values()) if (o.unlock != null && o.name.equals(du.name) && c.builds.containsKey(o.api)) best = o;
+                names.add(du.name); out.add(best.api);
+            }
+        }
+        return out;
+    }
+
     private View tabPro(Data.Comp c) {
         LinearLayout b = bodyCol();
-        if (c.pro.length == 0) {
-            LinearLayout cd = card(b, "프로 증강 & 팁", null);
-            cd.addView(note("이 조합에 연결된 프로 추천이 없습니다."));
-            return b;
-        }
-        boolean wide = widthDp >= 460;
+        LinearLayout two = Ui.row(ctx);
+        two.setGravity(Gravity.TOP);
+        // 왼쪽 위: 추천 증강 (비어 있는 등급은 생략)
+        LinearLayout l = Ui.col(ctx);
+        LinearLayout ac = card(l, "추천 증강", null);
+        boolean any = false;
         for (Data.Pro p : c.pro) {
-            LinearLayout cd = card(b, p.title.isEmpty() ? "프로 추천" : p.title, p.by.isEmpty() ? null : "by " + p.by);
-            LinearLayout two = wide ? Ui.row(ctx) : Ui.col(ctx);
-            two.setGravity(Gravity.TOP);
-            // 왼쪽: 프로 추천 증강 (비어 있는 등급은 생략)
-            LinearLayout augs = Ui.col(ctx);
-            augs.addView(Ui.line(ctx, "프로 추천 증강", 11.5f, Ui.TX2, true), Ui.margins(Ui.lp(-2, -2), 0, 0, 0, 4));
-            boolean any = false;
+            boolean head = false;
             for (int t = 0; t < p.tierLabel.length; t++) {
                 if (p.tierAugs[t].length == 0) continue;
-                any = true;
+                if (!head && c.pro.length > 1) {
+                    ac.addView(Ui.text(ctx, p.title.isEmpty() ? "프로 추천" : p.title, 11.5f, Ui.TX2, true), Ui.margins(Ui.lp(-1, -2), 0, any ? 8 : 0, 0, 2));
+                }
+                head = true; any = true;
                 LinearLayout tr = Ui.row(ctx);
                 tr.setGravity(Gravity.TOP);
                 tr.setPadding(0, Ui.dp(3), 0, Ui.dp(3));
-                TextView bd = Ui.badge(ctx, p.tierLabel[t]);
-                tr.addView(bd);
+                tr.addView(Ui.badge(ctx, p.tierLabel[t]));
                 tr.addView(augRow(p.tierAugs[t], 26), Ui.margins(Ui.lpw(0, -2, 1), 8, 0, 0, 0));
-                augs.addView(tr);
+                ac.addView(tr);
             }
-            if (!any) augs.addView(note("추천 증강 없음"));
-            // 오른쪽: 프로 팁
-            LinearLayout tips = Ui.col(ctx);
-            tips.addView(Ui.line(ctx, "프로 팁", 11.5f, Ui.TX2, true), Ui.margins(Ui.lp(-2, -2), 0, 0, 0, 4));
-            TextView n = Ui.text(ctx, p.notes.isEmpty() ? "팁 없음" : p.notes, 12, p.notes.isEmpty() ? Ui.TX3 : Ui.TX, false);
+        }
+        if (!any) ac.addView(note("이 조합에 연결된 추천 증강이 없습니다."));
+        // 오른쪽 위: 챔피언마다 해금 조건
+        LinearLayout r = Ui.col(ctx);
+        LinearLayout uc = card(r, "해금 조건", null);
+        List<String> need = unlockUnits(c);
+        boolean known = false; // 예전 형식 데이터에는 해금 정보가 없음
+        for (Data.Unit du : data.units.values()) if (du.unlock != null) { known = true; break; }
+        if (need.isEmpty()) uc.addView(note(known ? "해금이 필요한 챔피언이 없습니다." : "다음 데이터 업데이트 때 표시됩니다."));
+        for (String u : need) {
+            Data.Unit du = data.units.get(u);
+            LinearLayout row = Ui.row(ctx);
+            row.setGravity(Gravity.TOP);
+            Widgets.IconRow ic = new Widgets.IconRow(ctx, 30, false);
+            Widgets.IconRow.E en = Widgets.unitEntry(data, u, null, null, null);
+            en.lock = false;
+            ic.es.add(en);
+            row.addView(ic);
+            LinearLayout tx = Ui.col(ctx);
+            tx.addView(Ui.line(ctx, du.name + (du.unlockLv > 0 ? " · " + du.unlockLv + "레벨부터" : ""), 12.5f, Ui.TX, true));
+            TextView cond = Ui.text(ctx, du.unlock, 12, Ui.TX2, false);
+            cond.setPadding(0, Ui.dp(1), 0, 0);
+            tx.addView(cond);
+            row.addView(tx, Ui.margins(Ui.lpw(0, -2, 1), 8, 0, 0, 0));
+            row.setOnClickListener(x -> openUnit(u));
+            uc.addView(row, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, 8));
+        }
+        two.addView(l, Ui.margins(Ui.lpw(0, -2, 1), 0, 0, 6, 0));
+        two.addView(r, Ui.lpw(0, -2, 1));
+        b.addView(two);
+        // 아래: 프로 팁
+        for (Data.Pro p : c.pro) {
+            StringBuilder t = new StringBuilder();
+            for (String x : p.notes.split("\n")) if (!(known && unlockLine(x)) && !x.trim().isEmpty()) t.append(t.length() > 0 ? "\n" : "").append(x);
+            if (t.length() == 0) continue;
+            LinearLayout cd = card(b, p.title.isEmpty() ? "프로 팁" : "프로 팁 · " + p.title, p.by.isEmpty() ? null : "by " + p.by);
+            TextView n = Ui.text(ctx, t.toString(), 12, Ui.TX, false);
             n.setLineSpacing(0, 1.3f);
-            tips.addView(n);
-            if (wide) {
-                two.addView(augs, Ui.margins(Ui.lpw(0, -2, 1), 0, 0, 10, 0));
-                two.addView(tips, Ui.lpw(0, -2, 1));
-            } else {
-                two.addView(augs);
-                two.addView(tips, Ui.margins(Ui.lp(-1, -2), 0, 10, 0, 0));
-            }
-            cd.addView(two);
+            cd.addView(n);
         }
         return b;
     }
