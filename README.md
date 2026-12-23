@@ -4,6 +4,7 @@
 
 <p align="center">
   <b>게임을 끄지 않고, 버블 하나로 메타 확인</b><br>
+  조합을 찾느라 게임을 내렸다가 상점 시간을 놓친 적 있으신가요?<br>
   롤토체스 화면 위의 강아지 버블을 누르면 지금 잘나가는 조합·배치·삼신기가 바로 열립니다.
 </p>
 
@@ -14,6 +15,8 @@
   &nbsp;·&nbsp;
   <a href="https://freeworldtft.github.io/freeworld-tft/">소개 페이지</a>
 </p>
+
+<p align="center"><b>공개 일주일 만에 다운로드 3,400회</b></p>
 
 <p align="center">무료 · 광고 없음 · 회원가입 없음 · 게임 중 통신 없음 · 매일 업데이트</p>
 
@@ -63,22 +66,27 @@
 - 게임 파일이나 게임 화면을 읽지 않고, 화면 위에 정보 창을 띄우기만 합니다. 코드는 이 저장소에 모두 공개되어 있습니다.
 - 매일 자정(한국 시간) 새 통계가 만들어지고, 앱을 켤 때 새 데이터가 있으면 자동으로 받습니다.
 
-## 데이터
+<details>
+<summary><b>개발자를 위한 안내 (데이터 위치, 직접 빌드)</b></summary>
+
+### 데이터
 
 | 위치 | 내용 |
 | --- | --- |
 | `data` 브랜치 | 앱과 웹이 받아 가는 최신 데이터 하나 (매일 덮어씀) |
 | Releases (`data-날짜`) | 날짜별 보관본 (data.json + 아이콘 전체) |
 
-## 직접 만들기
+### 직접 만들기
 
 ```
 node tools/collect.mjs              # 데이터 수집
 powershell -File tools/build.ps1    # APK 빌드 (JDK 17, Android SDK 필요)
 ```
 
+</details>
+
 ---
 
-개인이 만든 팬 프로젝트입니다. 의견·오류 제보: freeworldtft@gmail.com
+개인이 만든 팬 프로젝트입니다. 의견·오류 제보: freeworldtft@gmail.com · [FreeWorld의 다른 프로그램](https://freeworldtft.github.io/)
 
 Rolche Bubble isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
