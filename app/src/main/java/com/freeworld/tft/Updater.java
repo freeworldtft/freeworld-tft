@@ -107,7 +107,7 @@ final class Updater {
                     log("fail " + base + " " + e); // 다음 주소로
                 }
             }
-            if (msg == null) msg = "업데이트 확인 실패: 인터넷 연결을 확인하세요";
+            if (msg == null) msg = "새 통계를 받지 못했습니다. 저장된 통계(" + currentLabel(app) + ")를 보여 드립니다";
             sp.edit().putString("lastResult", msg).apply();
             log("done changed=" + changed + " " + msg);
             running = false;

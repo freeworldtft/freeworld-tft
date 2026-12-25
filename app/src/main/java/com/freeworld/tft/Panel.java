@@ -2235,7 +2235,7 @@ final class Panel {
             two.addView(d, Ui.lp(Math.max(1, Ui.dp(1)), -1));
             LinearLayout rc = Ui.col(ctx);
             if (shortH()) {
-                // 짧은 화면: 배치를 줄여 위에 두고, 바로 아래에 레벨업·리롤·공동 선택 (MetaTFT처럼 한눈에)
+                // 짧은 화면: 배치를 줄여 위에 두고, 바로 아래에 레벨업·리롤·공동 선택
                 boardBox.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
                 rc.addView(boardBox); // 배치는 폭에 맞춘 높이만 쓰고(높이가 모자라면 배치가 알아서 작아짐), 남는 곳은 정보
                 ScrollView rs = new ScrollView(ctx);
@@ -2816,6 +2816,12 @@ final class Panel {
             cl.setOnClickListener(x -> openUrl(curl));
             cc.addView(cl, Ui.margins(Ui.lp(-2, -2), 0, 8, 0, 0));
         }
+        // 플레이 정책: 앱 안에도 개인정보처리방침 링크가 있어야 함
+        TextView pp = Ui.text(ctx, "개인정보처리방침", 13, Ui.TX2, false);
+        pp.setPaintFlags(pp.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        pp.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), Ui.dp(12));
+        pp.setOnClickListener(x -> openUrl("https://freeworld-korea.tistory.com/pages/rolche-bubble-privacy"));
+        b.addView(pp, Ui.lp(-2, -2));
         View bottomGap = new View(ctx);
         b.addView(bottomGap, Ui.lp(-1, Ui.dp(12)));
         ScrollView sv = new ScrollView(ctx);

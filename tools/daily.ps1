@@ -57,7 +57,9 @@ try {
     if (Test-Path $cfgFile) {
         foreach ($l in Get-Content $cfgFile -Encoding UTF8) { if ($l -match '^\s*([A-Z_]+)\s*=\s*(\S.*?)\s*$') { $cfg[$matches[1]] = $matches[2] } }
     }
-    $useCf = $cfg.CLOUDFLARE_API_TOKEN -and $cfg.CLOUDFLARE_ACCOUNT_ID
+    # 토큰이 있으면 토큰으로, 없으면 이 PC의 wrangler 로그인(CLOUDFLARE_LOGIN=1)으로 올림
+    $useToken = $cfg.CLOUDFLARE_API_TOKEN -and $cfg.CLOUDFLARE_ACCOUNT_ID
+    $useCf = $useToken -or $cfg.CLOUDFLARE_LOGIN -eq "1"
     $useFb = $cfg.FIREBASE_PROJECT -and $cfg.GOOGLE_APPLICATION_CREDENTIALS
     if (-not $DryRun -and -not $useCf -and -not $useFb) { throw "올릴 곳이 없습니다. tools\hosting.example을 hosting.local로 복사해 채우세요" }
 
@@ -100,7 +102,11 @@ try {
     $failed = @()
     if ($useCf) {
         try {
-            $env:CLOUDFLARE_API_TOKEN = $cfg.CLOUDFLARE_API_TOKEN; $env:CLOUDFLARE_ACCOUNT_ID = $cfg.CLOUDFLARE_ACCOUNT_ID
+            if ($cfg.CLOUDFLARE_ACCOUNT_ID) { $env:CLOUDFLARE_ACCOUNT_ID = $cfg.CLOUDFLARE_ACCOUNT_ID }
+            if ($useToken) { $env:CLOUDFLARE_API_TOKEN = $cfg.CLOUDFLARE_API_TOKEN }
+            $env:WRANGLER_SEND_METRICS = "false"
+            $env:WRANGLER_OUTPUT_FILE_PATH = "$base\deploy.jsonl"   # 올린 주소가 적히는 파일
+            Remove-Item $env:WRANGLER_OUTPUT_FILE_PATH -ErrorAction SilentlyContinue
             Invoke-Step "새 주소 올리기" "npx --yes wrangler@4 deploy --config wrangler.json"
             Test-Site "새 주소" $cfg.PRIMARY_URL $ver
         } catch { $failed += "새 주소"; Write-Log "오류: $($_.Exception.Message)" }
