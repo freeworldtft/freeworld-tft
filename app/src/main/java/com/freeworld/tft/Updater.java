@@ -37,7 +37,7 @@ final class Updater {
      * 바꾼 뒤에는 docs/meta.js, docs/home.js의 주소와 개인정보처리방침의 서비스 이름도 맞출 것.
      */
     static final String[] BASES = {
-            "", // 1) 새 주소
+            "https://tft-data.freeworldtft.workers.dev/", // 1) 새 주소
             "", // 2) 예비 주소
             "https://raw.githubusercontent.com/freeworldtft/freeworld-tft/data/", // 3) GitHub
     };

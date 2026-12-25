@@ -1,5 +1,5 @@
 ﻿# Cloudflare 가입 뒤 남은 일을 한 번에 이어서 합니다.
-#   로그인(브라우저) → 첫 업로드 → 앱과 같은 방식으로 받아 보기 → 앱에 주소 넣기 → 빌드 → 에뮬레이터 시험
+#   로그인(코드 입력) → 첫 업로드 → 앱과 같은 방식으로 받아 보기 → 앱에 주소 넣기 → 빌드 → 에뮬레이터 시험
 # 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File tools\finish.ps1
 # 로그인 화면의 로그인과 허용 단추는 사람이 직접 누릅니다. 플레이 업로드와 스케줄러 등록은 하지 않습니다.
 #   -SkipUpload : 이미 올렸으면 업로드를 건너뛰고 확인부터
@@ -37,8 +37,8 @@ if ($Rehearse) {
             Say "Cloudflare 로그인 확인 (처음이면 공식 도구 wrangler를 내려받아 1~2분 걸림)"
             $who = (cmd /c "npx --yes wrangler@4 whoami 2>&1") -join "`n"
             if ($who -notmatch "logged in") {
-                Say "브라우저가 열리면 로그인하고 허용(Allow)을 눌러 주세요"
-                cmd /c "npx --yes wrangler@4 login"
+                Say "아래 주소를 FreeWorld 크롬에서 열고 코드를 넣은 뒤 허용(Allow)을 눌러 주세요 (5분 안에)"
+                cmd /c "npx --yes wrangler@4 login --device --browser=false --scopes account:read user:read workers_scripts:write"
                 $who = (cmd /c "npx --yes wrangler@4 whoami 2>&1") -join "`n"
                 if ($who -notmatch "logged in") { throw "로그인이 확인되지 않았습니다. 다시 실행하거나 토큰 방식을 쓰세요 (store\github-없이-운영.md 3번)" }
             }
@@ -109,12 +109,18 @@ if (-not ((& $adb devices) -match $dev)) {
     Start-Process (Join-Path $sdk "emulator\emulator.exe") "-avd fwtest -port 5554 -read-only -no-snapshot-save -no-audio -no-boot-anim -no-window" -WindowStyle Hidden; $started = $true
 }
 for ($i = 0; $i -lt 120; $i++) { if (((& $adb devices) -match "$dev\s+device") -and ("" + (& $adb -s $dev shell getprop sys.boot_completed)).Trim() -eq "1") { break }; Start-Sleep 1 }
+$h = ([Uri]$appUrl).Host   # 막 켠 에뮬레이터는 인터넷 연결이 늦으므로 기다림
+for ($i = 0; $i -lt 60; $i++) { if (((& $adb -s $dev shell "ping -c 1 -W 2 $h 2>&1") -join " ") -match "bytes from") { break }; Start-Sleep 1 }
 function Install-App([string]$file) { $r = (& $adb -s $dev install -r $file) -join " "; if ($r -notmatch "Success") { throw "설치 실패: $file $r" } }
 function Start-App {
-    & $adb -s $dev shell appops set $pkg SYSTEM_ALERT_WINDOW allow
-    & $adb -s $dev shell am force-stop $pkg; & $adb -s $dev logcat -c
-    & $adb -s $dev shell am start -n "$pkg/.MainActivity" | Out-Null
-    for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; $l = (& $adb -s $dev logcat -d -v raw -s FWUpdate) -join "`n"; if ($l -match "done changed") { return $l } }
+    $l = ""
+    foreach ($try in 1, 2) {   # 막 켠 에뮬레이터가 바쁘면 앱이 안 뜰 때가 있어 한 번 더 켬
+        & $adb -s $dev shell appops set $pkg SYSTEM_ALERT_WINDOW allow
+        & $adb -s $dev shell am force-stop $pkg; & $adb -s $dev logcat -c
+        $st = (& $adb -s $dev shell am start -W -n "$pkg/.MainActivity") -join " "
+        for ($i = 0; $i -lt 40; $i++) { Start-Sleep 1; $l = (& $adb -s $dev logcat -d -v raw -s FWUpdate AndroidRuntime) -join "`n"; if ($l -match "done changed") { return $l } }
+        Say "앱이 확인을 끝내지 못함 ($try 번째): $st / $l"
+    }
     throw "앱이 새 통계 확인을 끝내지 못함"
 }
 $console = [Console]::OutputEncoding; [Console]::OutputEncoding = $utf8
