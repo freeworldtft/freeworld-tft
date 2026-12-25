@@ -31,3 +31,7 @@ tools/bundletool.jar
 tools/pepk.jar
 tools/encryption_public_key.pem
 tools/pepk-output.zip
+
+# 매일 데이터 올리기 (로컬 전용: 작업 폴더, 기록, 서비스 토큰)
+tools/daily/
+tools/hosting.local

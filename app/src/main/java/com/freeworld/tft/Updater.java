@@ -26,12 +26,21 @@ import java.util.Set;
 
 /**
  * 하루 한 번, 앱(버블)을 켤 때만 최신 통계 데이터를 받아 옵니다.
- * - GitHub에서 매일 자정에 만든 data.json(압축 전송 약 250KB)과 새 아이콘만 받음
+ * - 매일 자정에 만들어 올려 둔 data.json(압축 전송 약 330KB)과 새 아이콘만 받음
  * - 패널을 열고 닫는 동안에는 통신하지 않음 (게임 중 통신 없음)
  * - 받은 데이터는 이전 것을 덮어써서 용량이 늘지 않음. 실패하면 기존 데이터를 그대로 씀
  */
 final class Updater {
-    static final String BASE = "https://raw.githubusercontent.com/freeworldtft/freeworld-tft/data/";
+    /**
+     * 데이터를 받는 주소. 위에서부터 차례로 시도하고, 한 곳이 막히거나 파일이 잘못됐으면 다음 주소로 넘어감.
+     * 주소는 여기 한 곳만 고치면 됨. https로 시작하고 '/'로 끝나야 하며, 빈 칸("")은 건너뜀.
+     * 바꾼 뒤에는 docs/meta.js, docs/home.js의 주소와 개인정보처리방침의 서비스 이름도 맞출 것.
+     */
+    static final String[] BASES = {
+            "", // 1) 새 주소
+            "", // 2) 예비 주소
+            "https://raw.githubusercontent.com/freeworldtft/freeworld-tft/data/", // 3) GitHub
+    };
 
     interface Done { void run(String msg, boolean changed); }
 
@@ -86,69 +95,83 @@ final class Updater {
         running = true;
         Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
-            String msg; boolean changed = false;
-            try {
-                JSONObject ver = new JSONObject(new String(get(BASE + "version.json"), StandardCharsets.UTF_8));
-                String remote = ver.optString("date");
-                // 새 버전 알림과 공지 (없으면 지움)
-                JSONObject ap = ver.optJSONObject("app"), nt = ver.optJSONObject("notice");
-                sp.edit()
-                        .putLong("appCode", ap == null ? 0 : ap.optLong("code")).putString("appUrl", ap == null ? "" : ap.optString("url"))
-                        .putString("appNotes", ap == null ? "" : ap.optString("notes"))
-                        .putString("noticeId", nt == null ? "" : nt.optString("id")).putString("noticeText", nt == null ? "" : nt.optString("text"))
-                        .putString("noticeUrl", nt == null ? "" : nt.optString("url"))
-                        .putString("creatorText", ver.optJSONObject("creator") == null ? "" : ver.optJSONObject("creator").optString("text"))
-                        .putString("creatorUrl", ver.optJSONObject("creator") == null ? "" : ver.optJSONObject("creator").optString("url"))
-                        .putString("creatorLink", ver.optJSONObject("creator") == null ? "" : ver.optJSONObject("creator").optString("link"))
-                        .apply();
-                log("app=" + ap + " notice=" + (nt == null ? null : nt.optString("id")));
-                String local = useDownloaded(app) ? sp.getString("fileDate", "") : bundledDate(app);
-                log("remote=" + remote + " local=" + local);
-                if (remote.compareTo(local) <= 0) {
-                    String tm = remote.equals(local) ? ver.optString("time") : "";
-                    msg = "이미 최신 데이터입니다 (" + local + (tm.isEmpty() ? "" : " " + tm) + ")";
-                } else {
-                    // 1) 데이터: 임시 파일로 받고 내용이 정상일 때만 교체
-                    byte[] body = get(BASE + "data.json");
-                    JSONObject test = new JSONObject(new String(body, StandardCharsets.UTF_8));
-                    if (!remote.equals(test.getJSONObject("meta").optString("date"))) throw new Exception("데이터 날짜 불일치");
-                    test = null;
-                    // 2) 아이콘: 앱에 없고 아직 안 받은 것만 받음. 더 이상 안 쓰는 아이콘은 지움
-                    JSONArray icons = ver.optJSONArray("icons");
-                    Set<String> need = new HashSet<>();
-                    AssetManager am = app.getAssets();
-                    int got = 0;
-                    for (int i = 0; icons != null && i < icons.length(); i++) {
-                        String p = icons.getString(i); // 예: u/da_ashe19
-                        need.add(p);
-                        File f = new File(iconDir(app), p + ".webp");
-                        if (f.exists() || inAssets(am, p)) continue;
-                        f.getParentFile().mkdirs();
-                        write(f, get(BASE + "icons/" + p + ".webp"));
-                        got++;
-                    }
-                    clean(iconDir(app), iconDir(app), need);
-                    File tmp = new File(app.getFilesDir(), "data.tmp");
-                    write(tmp, body);
-                    File dst = dataFile(app);
-                    if (dst.exists()) dst.delete();
-                    if (!tmp.renameTo(dst)) throw new Exception("저장 실패");
-                    sp.edit().putString("fileDate", remote).apply();
-                    Data.reset();
-                    changed = true;
-                    msg = "데이터를 최신으로 바꿨습니다 (" + ver.optString("patch") + " 패치 · " + remote + (got > 0 ? " · 새 아이콘 " + got + "개" : "") + ")";
+            String msg = null; boolean changed = false;
+            for (String base : BASES) {
+                if (base.isEmpty()) continue;
+                try {
+                    Result r = update(app, sp, base);
+                    msg = r.msg; changed = r.changed;
+                    sp.edit().putLong("lastCheckMs", System.currentTimeMillis()).apply();
+                    break;
+                } catch (Exception e) {
+                    log("fail " + base + " " + e); // 다음 주소로
                 }
-                sp.edit().putLong("lastCheckMs", System.currentTimeMillis()).apply();
-            } catch (Exception e) {
-                log("fail " + e);
-                msg = "업데이트 확인 실패: 인터넷 연결을 확인하세요";
             }
+            if (msg == null) msg = "업데이트 확인 실패: 인터넷 연결을 확인하세요";
             sp.edit().putString("lastResult", msg).apply();
             log("done changed=" + changed + " " + msg);
             running = false;
             final String m = msg; final boolean ch = changed;
             if (done != null) main.post(() -> done.run(m, ch));
         }, "fw-update").start();
+    }
+
+    private static final class Result {
+        final String msg; final boolean changed;
+        Result(String msg, boolean changed) { this.msg = msg; this.changed = changed; }
+    }
+
+    /** 주소 한 곳에서 확인하고 받음. 하나라도 잘못되면 예외를 던지고 기존 데이터는 그대로 둠 */
+    private static Result update(Context app, SharedPreferences sp, String base) throws Exception {
+        JSONObject ver = new JSONObject(new String(get(base + "version.json"), StandardCharsets.UTF_8));
+        String remote = ver.optString("date");
+        if (!remote.matches("\\d{4}-\\d{2}-\\d{2}")) throw new Exception("데이터 날짜 없음"); // 차단 안내 화면 등 엉뚱한 응답을 거름
+        // 새 버전 알림과 공지 (없으면 지움)
+        JSONObject ap = ver.optJSONObject("app"), nt = ver.optJSONObject("notice");
+        sp.edit()
+                .putLong("appCode", ap == null ? 0 : ap.optLong("code")).putString("appUrl", ap == null ? "" : ap.optString("url"))
+                .putString("appNotes", ap == null ? "" : ap.optString("notes"))
+                .putString("noticeId", nt == null ? "" : nt.optString("id")).putString("noticeText", nt == null ? "" : nt.optString("text"))
+                .putString("noticeUrl", nt == null ? "" : nt.optString("url"))
+                .putString("creatorText", ver.optJSONObject("creator") == null ? "" : ver.optJSONObject("creator").optString("text"))
+                .putString("creatorUrl", ver.optJSONObject("creator") == null ? "" : ver.optJSONObject("creator").optString("url"))
+                .putString("creatorLink", ver.optJSONObject("creator") == null ? "" : ver.optJSONObject("creator").optString("link"))
+                .apply();
+        log("app=" + ap + " notice=" + (nt == null ? null : nt.optString("id")));
+        String local = useDownloaded(app) ? sp.getString("fileDate", "") : bundledDate(app);
+        log("remote=" + remote + " local=" + local);
+        if (remote.compareTo(local) <= 0) {
+            String tm = remote.equals(local) ? ver.optString("time") : "";
+            return new Result("이미 최신 데이터입니다 (" + local + (tm.isEmpty() ? "" : " " + tm) + ")", false);
+        }
+        // 1) 데이터: 임시 파일로 받고 내용이 정상일 때만 교체
+        byte[] body = get(base + "data.json");
+        JSONObject test = new JSONObject(new String(body, StandardCharsets.UTF_8));
+        if (!remote.equals(test.getJSONObject("meta").optString("date"))) throw new Exception("데이터 날짜 불일치");
+        test = null;
+        // 2) 아이콘: 앱에 없고 아직 안 받은 것만 받음. 더 이상 안 쓰는 아이콘은 지움
+        JSONArray icons = ver.optJSONArray("icons");
+        Set<String> need = new HashSet<>();
+        AssetManager am = app.getAssets();
+        int got = 0;
+        for (int i = 0; icons != null && i < icons.length(); i++) {
+            String p = icons.getString(i); // 예: u/da_ashe19
+            need.add(p);
+            File f = new File(iconDir(app), p + ".webp");
+            if (f.exists() || inAssets(am, p)) continue;
+            f.getParentFile().mkdirs();
+            write(f, get(base + "icons/" + p + ".webp"));
+            got++;
+        }
+        clean(iconDir(app), iconDir(app), need);
+        File tmp = new File(app.getFilesDir(), "data.tmp");
+        write(tmp, body);
+        File dst = dataFile(app);
+        if (dst.exists()) dst.delete();
+        if (!tmp.renameTo(dst)) throw new Exception("저장 실패");
+        sp.edit().putString("fileDate", remote).apply();
+        Data.reset();
+        return new Result("데이터를 최신으로 바꿨습니다 (" + ver.optString("patch") + " 패치 · " + remote + (got > 0 ? " · 새 아이콘 " + got + "개" : "") + ")", true);
     }
 
     private static Set<String> assetIndex;
