@@ -16,7 +16,7 @@
 </div></header>
 <main class="wrap doc">
 <h1>롤체버블 개인정보처리방침</h1>
-<p class="muted">시행일: 2026년 12월 23일 (웹사이트 방문 통계 안내 추가)</p>
+<p class="muted">시행일: 2026년 12월 30일 (통계를 받는 곳에 Cloudflare 추가)</p>
 
 <p>롤체버블(이하 "앱")는 전략적 팀 전투(TFT) 모바일 플레이어를 위한 개인 팬 프로젝트입니다. 앱은 <b>개인정보를 수집하거나 저장하거나 다른 곳으로 보내지 않습니다.</b></p>
 
@@ -24,7 +24,7 @@
 <p>앱은 이름, 이메일, 전화번호, 위치, 기기 식별자, 게임 계정 정보 등 어떤 개인정보도 수집하지 않습니다. 회원가입이나 로그인 기능이 없고, 광고나 사용 통계 분석 도구도 들어 있지 않습니다.</p>
 
 <h3>2. 인터넷 사용</h3>
-<p>앱은 앱을 켤 때(최대 1시간에 한 번) 공개된 TFT 통계 데이터 파일을 GitHub(raw.githubusercontent.com)에서 내려받습니다. 이때 앱이 보내는 정보는 일반적인 인터넷 요청뿐이며, 앱이 별도로 사용자 정보를 덧붙이지 않습니다. GitHub는 서비스 운영을 위해 접속 기록(IP 주소 등)을 처리할 수 있으며, 이는 <a href="https://docs.github.com/ko/site-policy/privacy-policies/github-general-privacy-statement">GitHub 개인정보처리방침</a>을 따릅니다. 게임을 하는 동안 패널을 열고 닫을 때에는 통신하지 않습니다.</p>
+<p>앱은 앱을 켤 때(최대 1시간에 한 번) 공개된 TFT 통계 데이터 파일을 GitHub(raw.githubusercontent.com)와 Cloudflare(workers.dev)에서 내려받습니다. 앱 버전에 따라 한 곳에만 요청하거나, 두 곳의 날짜를 확인해 새로운 쪽에서 받습니다. 이때 앱이 보내는 정보는 일반적인 인터넷 요청뿐이며, 앱이 별도로 사용자 정보를 덧붙이지 않습니다. GitHub와 Cloudflare는 서비스 운영을 위해 접속 기록(IP 주소 등)을 처리할 수 있으며, 이는 각각 <a href="https://docs.github.com/ko/site-policy/privacy-policies/github-general-privacy-statement">GitHub 개인정보처리방침</a>과 <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare 개인정보처리방침</a>을 따릅니다. 게임을 하는 동안 패널을 열고 닫을 때에는 통신하지 않습니다.</p>
 <p>이 웹사이트도 GitHub Pages에서 제공되며, 통계 페이지와 소개 페이지는 같은 통계 파일과 앱 다운로드 수를 GitHub(raw.githubusercontent.com, api.github.com)에서 불러옵니다. 웹사이트는 방문 수와 받기 버튼을 누른 수를 알기 위해 구글 애널리틱스와 그 쿠키를 씁니다. 앱에는 들어 있지 않습니다. 전달되는 정보와 끄는 방법은 <a href="https://freeworldtft.github.io/privacy.html">홈페이지 개인정보처리방침</a>에 있습니다. 화면 설정(밝은/어두운 화면, 고른 필터와 통계 티어)은 브라우저에만 저장합니다.</p>
 
 <h3>3. 기기에 저장하는 정보</h3>
@@ -54,9 +54,9 @@
 <hr>
 
 <h1>롤체버블 Privacy Policy</h1>
-<p class="muted">Effective: December 23, 2026</p>
+<p class="muted">Effective: December 30, 2026</p>
 <p>롤체버블 is an unofficial fan-made overlay app for Teamfight Tactics mobile. <b>The app does not collect, store, or share any personal information.</b> It has no accounts, ads, or analytics.</p>
-<p>When opened (at most once per hour), the app downloads a public statistics file from GitHub (raw.githubusercontent.com). No user information is attached to this request; GitHub may process standard access logs under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. The app does not use the network while the overlay panel is used during play.</p>
+<p>When opened (at most once per hour), the app downloads a public statistics file from GitHub (raw.githubusercontent.com) and Cloudflare (workers.dev). Depending on the app version, it contacts one of them, or checks both and uses the newer file. No user information is attached to these requests; GitHub and Cloudflare may process standard access logs under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a> and the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>. The app does not use the network while the overlay panel is used during play.</p>
 <p>This website is also served by GitHub Pages. The statistics and home pages load the same statistics file and the app download count from GitHub (raw.githubusercontent.com, api.github.com). The website (not the app) uses Google Analytics and its cookies to count visits and download clicks; see the <a href="https://freeworldtft.github.io/privacy.html">website privacy notice</a> (Korean) for details and how to opt out. Display settings (light/dark, chosen filters and rank tier) are stored only in your browser.</p>
 <p>Settings and downloaded data are stored only on your device and are removed when the app is uninstalled. Permissions: display over other apps (overlay), foreground service and notification (keep the overlay running), internet and network state (download statistics).</p>
 <p>Contact: freeworldtft@gmail.com</p>
