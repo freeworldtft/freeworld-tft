@@ -326,6 +326,13 @@ img.r-silver { filter: url(#fw-silver); background: #1b3354; } img.r-gold { filt
 .pinbtn2 { background: var(--card); color: var(--tx2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; white-space: nowrap; margin-left: auto; }
 .pinbtn2.on { color: var(--ac); border-color: var(--ac); }
 .pinbtn2 + .codebtn { margin-left: 8px; }
+/* 휴대폰: 팀 코드 복사를 배치 바로 위에 크게 */
+.bcode { display: none; }
+@media (max-width: 900px) {
+  .ptabs .codebtn { display: none; }
+  .bcode { display: block; margin: 12px 0 0; }
+  .bcode .codebtn { display: block; width: 100%; margin: 0; padding: 11px 12px; font-size: .95rem; }
+}
 
 /* 사용자 지정 (상징별) */
 .embcols { display: flex; gap: 4px; overflow-x: auto; padding: 2px 0 6px; }
